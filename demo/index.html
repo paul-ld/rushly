@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Rushly · Démo</title>
+  <meta name="description" content="Rushly : tâches, incidents, passation, hygiène, pointage et extras pour la restauration." />
+  <meta name="theme-color" content="#f3f1ec" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Rushly" />
+  <script>
+    // Thème : ?theme= (planche de maquettes), sinon choix enregistré, sinon réglage du téléphone
+    (() => { const q = new URLSearchParams(location.search).get('theme');
+      const t = q || localStorage.getItem('rush-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.dataset.theme = t;
+      if (new URLSearchParams(location.search).get('as')) document.documentElement.style.scrollbarWidth = 'none'; // cadres de la planche
+      document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#121110' : '#f3f1ec'; })();
+  </script>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    #demo-bar { position: sticky; top: 0; z-index: 30; display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; padding: 8px 12px; background: #1a1a1a; color: #fff; font-size: 13px; }
+    #demo-bar a { font-weight: 800; text-decoration: none; } #demo-bar select, #demo-bar button { background: #333; color: #fff; border: 1px solid #555; border-radius: 8px; padding: 6px 8px; font-size: 13px; }
+    .toast { top: 60px; } @media (max-width: 600px) { #demo-bar .long { display: none; } }
+  </style>
+</head>
+<body>
+  <div id="demo-bar"><a href="../">Rushly</a><label><span class="long">Voir en tant que </span><select aria-label="Voir en tant que" id="demo-role">
+    <option value="+33600000001">Propriétaire</option><option value="+33600000002">Manager</option><option value="+33600000003">Employé (bar)</option>
+    <option value="+33600000006">Extra</option><option value="+33600000008">RH</option><option value="tablet">Tablette (PIN 1234)</option><option value="none">Connexion</option></select></label>
+    <button id="demo-reset" type="button" title="Repartir des données de départ">↺<span class="long"> Réinitialiser</span></button></div>
+  <div id="app"><div class="loading">Chargement…</div></div>
+  <noscript>Rushly a besoin de JavaScript.</noscript>
+  <script type="module" src="demo.js"></script>
+</body>
+</html>

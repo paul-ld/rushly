@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rushly · Le service, du briefing à la fermeture</title>
+<meta name="description" content="Rushly réunit tâches, incidents, passation, hygiène, pointage et extras dans une seule application pour les restaurants.">
+<meta name="theme-color" content="#f3f1ec">
+<meta property="og:title" content="Rushly"><meta property="og:description" content="Le service, du briefing à la fermeture, dans une seule application."><meta property="og:image" content="demo/icon-512.png">
+<link rel="icon" href="demo/icon.svg" type="image/svg+xml">
+<style>
+  :root { --bg: #f3f1ec; --ink: #1a1a1a; --muted: #5e5a54; --line: #d9d4ca; --brand: #c4420e; --alert: #dc0d15; --warn: #ff7a00; color-scheme: light; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: var(--ink); background: var(--bg); scroll-behavior: smooth; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-size: 18px; line-height: 1.5; }
+  img { display: block; max-width: 100%; height: auto; }
+  a { color: inherit; }
+  .w { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  h1, h2, h3 { line-height: 1.08; letter-spacing: -.02em; font-weight: 850; margin: 0; text-wrap: balance; }
+  h1 { font-size: clamp(42px, 7vw, 80px); } h2 { font-size: clamp(32px, 4.6vw, 52px); } h3 { font-size: 24px; letter-spacing: -.01em; }
+  p { margin: 12px 0 0; color: var(--muted); max-width: 58ch; }
+  header.w { display: flex; align-items: center; gap: 12px; padding-top: 20px; padding-bottom: 20px; }
+  header img { width: 40px; border-radius: 10px; } header b { font-size: 22px; font-weight: 850; margin-right: auto; }
+  header nav { display: flex; gap: 24px; font-size: 16px; } header nav a { text-decoration: none; padding: 10px 0; } header nav a:hover { text-decoration: underline; }
+  .btn { display: inline-flex; align-items: center; min-height: 56px; padding: 0 26px; border-radius: 16px; background: var(--brand); color: #fff; font-weight: 800; text-decoration: none; }
+  .btn:hover { background: #a83609; } a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .phone { width: 100%; max-width: 300px; border: 8px solid var(--ink); border-radius: 36px; box-shadow: 0 24px 50px -20px rgba(60,40,20,.45); }
+  .hero { display: grid; grid-template-columns: 1.15fr 1fr; gap: 40px; align-items: center; padding-top: 40px; padding-bottom: 88px; }
+  .hero p { font-size: 21px; } .hero .btn { margin-top: 28px; } .hero small { display: block; margin-top: 14px; color: var(--muted); font-size: 15px; }
+  .duo { display: flex; justify-content: center; } .duo .phone:last-child { margin: 64px 0 -64px -90px; }
+  section { padding: 88px 0; }
+  .time { border-top: 1px solid var(--line); }
+  .time > .w > h2 + p { font-size: 20px; }
+  .step { display: grid; grid-template-columns: 300px 1fr; gap: 64px; align-items: center; margin-top: 64px; }
+  .step:nth-of-type(even) { grid-template-columns: 1fr 300px; } .step:nth-of-type(even) .phone { order: 2; }
+  ul { padding-left: 20px; margin: 16px 0 0; } li { margin: 8px 0; } li::marker { color: var(--brand); }
+  .alerts { background: var(--ink); color: #fff; } .alerts p { color: #cfcac2; }
+  .alerts .w { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
+  .a { border-radius: 16px; padding: 18px 20px; font-weight: 700; margin: 12px 0; } .a span { display: block; font-weight: 500; font-size: 16px; }
+  .a.r { background: var(--alert); } .a.o { background: var(--warn); color: var(--ink); }
+  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; margin-top: 56px; } .three .phone { margin-bottom: 24px; }
+  .tab { border: 10px solid var(--ink); border-radius: 28px; margin-top: 48px; box-shadow: 0 24px 50px -20px rgba(60,40,20,.45); }
+  .scroll { overflow-x: auto; margin-top: 40px; } table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 17px; } th, td { text-align: left; padding: 16px 16px 16px 0; border-bottom: 1px solid var(--line); vertical-align: top; } td:first-child { font-weight: 800; white-space: nowrap; }
+  .prices { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 20px; margin-top: 48px; align-items: start; }
+  .prices > div { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 28px; } .prices > .pro { border: 3px solid var(--brand); }
+  .prices strong { display: block; font-size: 40px; font-weight: 850; margin-top: 10px; } .prices small { font-size: 16px; color: var(--muted); font-weight: 500; }
+  .end { background: var(--brand); color: #fff; } .end p { color: #ffe9df; } .end .btn { background: #fff; color: var(--ink); margin-top: 28px; }
+  footer { padding: 28px 0; font-size: 15px; color: var(--muted); }
+  @media (max-width: 820px) {
+    header nav { display: none; } section { padding: 64px 0; } .hero { padding-top: 16px; }
+    .hero, .step, .step:nth-of-type(even), .alerts .w, .three, .prices { grid-template-columns: 1fr; } .step { gap: 28px; } .step:nth-of-type(even) .phone { order: 0; }
+    .step .phone, .three .phone { max-width: 260px; } .duo .phone { max-width: 52%; border-width: 5px; border-radius: 24px; } .duo .phone:last-child { margin-left: -24px; margin-top: 32px; margin-bottom: 0; }
+  }
+  @media print { section { padding: 28px 0; } .step, .three > div, .prices > div { break-inside: avoid; } }
+  @media (prefers-reduced-motion: reduce) { :root { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header class="w"><img src="demo/icon.svg" alt="" width="40" height="40"><b>Rushly</b>
+  <nav aria-label="Sections"><a href="#service">Le service</a><a href="#extras">Les extras</a><a href="#tarifs">Tarifs</a><a href="demo/"><b style="font-size:inherit">Démo</b></a></nav></header>
+<main>
+<div class="w hero">
+  <div><h1>Le service, sans papier ni groupe WhatsApp.</h1>
+    <p>Tâches, incidents, passation, hygiène, pointage et extras : toute l'équipe du restaurant travaille dans la même application.</p>
+    <a class="btn" href="demo/">Essayer la démo</a>
+    <small>Sans inscription, avec un restaurant fictif. Changez de rôle en haut de l'écran.</small></div>
+  <div class="duo"><img class="phone" src="img/accueil.png" width="750" height="1520" alt="Accueil du manager : deux incidents urgents en rouge, une tâche en retard en orange"><img class="phone" src="img/accueil-sombre.png" width="750" height="1520" alt="Le même écran en version sombre"></div>
+</div>
+
+<section class="time" id="service"><div class="w">
+  <h2>Avant le service</h2><p>Chacun sait quoi faire en arrivant, sans attendre le briefing.</p>
+  <div class="step"><img class="phone" loading="lazy" src="img/checklist.png" width="750" height="1520" alt="Checklist de mise en place, trois points sur cinq faits">
+    <div><h3>Checklists et tâches</h3><p>Vous créez un modèle une fois. La checklist est prête à chaque service, pour le bon poste.</p>
+      <ul><li>Qui a coché, et à quelle heure</li><li>Photo de preuve si vous la demandez</li><li>Tâches ponctuelles pour un poste ou une personne</li></ul></div></div>
+  <div class="step"><img class="phone" loading="lazy" src="img/infos.png" width="750" height="1520" alt="Infos du jour : plat, allergie, produit épuisé">
+    <div><h3>Infos du jour</h3><p>Plat du jour, produit épuisé, allergie, groupe : l'info est publiée à toute l'équipe et disparaît à minuit. Vous voyez combien de personnes l'ont lue.</p></div></div>
+  <div class="step"><img class="phone" loading="lazy" src="img/hygiene.png" width="750" height="1520" alt="Relevés de température, frigo bar à 9 degrés signalé en rouge">
+    <div><h3>Hygiène HACCP</h3><p>Températures, réceptions et plan de nettoyage remplis au fil du service.</p>
+      <ul><li>Un relevé hors limites crée un incident urgent</li><li>Réception avec température, lot et photo du bon</li><li>Registre exportable en PDF</li></ul></div></div>
+</div></section>
+
+<section class="alerts"><div class="w">
+  <div><h2>Pendant le service</h2><p>Un problème se signale en trois touches : la catégorie, quelques mots, envoyer. Les managers sont prévenus si c'est urgent.</p>
+    <div class="a r">Rouge : urgent<span>Incident urgent, température hors limites, allergie</span></div>
+    <div class="a o">Orange : à ne pas oublier<span>Tâche en retard, passation non lue, dossier incomplet</span></div></div>
+  <img class="phone" style="border-color:#444;justify-self:center" loading="lazy" src="img/signaler.png" width="750" height="1520" alt="Écran Signaler avec les cinq catégories d'incident">
+</div></section>
+
+<section><div class="w">
+  <h2>Après le service</h2>
+  <div class="step"><img class="phone" loading="lazy" src="img/passation.png" width="750" height="1520" alt="Passation du midi avec un incident à régler et les notes du manager">
+    <div><h3>Passation</h3><p>Les incidents ouverts et les tâches non faites y sont déjà. Le manager ajoute ses notes, l'équipe suivante confirme sa lecture.</p></div></div>
+  <div class="step"><img class="phone" loading="lazy" src="img/heures.png" width="750" height="1520" alt="Heures validées par personne, avec export CSV et PDF">
+    <div><h3>Heures validées</h3><p>Le manager valide ou corrige chaque départ, avec un motif. Les heures validées s'exportent en CSV et en PDF.</p></div></div>
+  <h3 style="margin-top:88px">Une tablette partagée pour pointer</h3><p>Posée à l'entrée, elle reconnaît chacun par son code PIN. On peut aussi pointer depuis son téléphone, sur place.</p>
+  <img class="tab" loading="lazy" src="img/tablette.png" width="2048" height="1400" alt="Tablette partagée : liste de l'équipe et clavier pour le code PIN">
+</div></section>
+
+<section class="time" id="extras"><div class="w">
+  <h2>Un extra qui manque, une demande, une réponse.</h2>
+  <p>Choisissez le jour, le poste et le nombre de personnes. Vos favoris sont prévenus en premier, puis tout le vivier.</p>
+  <div class="three">
+    <div><img class="phone" loading="lazy" src="img/extras.png" width="750" height="1520" alt="Vivier d'extras et demandes en cours"><h3>Le manager demande</h3><p>Il suit les réponses et voit d'un coup d'œil les dossiers incomplets.</p></div>
+    <div><img class="phone" loading="lazy" src="img/demande.png" width="750" height="1520" alt="Demande reçue par l'extra avec les boutons Non et Oui"><h3>L'extra répond</h3><p>Le premier « Oui » prend la place. Les suivants passent en liste d'attente.</p></div>
+    <div><img class="phone" loading="lazy" src="img/dossier.png" width="750" height="1520" alt="Dossier administratif de l'extra"><h3>Le dossier est prêt</h3><p>Ses documents sont déposés une fois, chiffrés, et visibles seulement par la direction et la RH.</p></div>
+  </div>
+</div></section>
+
+<section class="time"><div class="w">
+  <h2>Chacun voit ce qui le concerne</h2>
+  <div class="scroll"><table><thead><tr><th scope="col">Rôle</th><th scope="col">Ce qu'il fait dans Rushly</th></tr></thead><tbody>
+    <tr><td>Propriétaire</td><td>Tout le service, l'équipe, les réglages et l'abonnement</td></tr>
+    <tr><td>Manager</td><td>Tâches, incidents, passation, hygiène, dépointages et demandes d'extras</td></tr>
+    <tr><td>Employé</td><td>Ses tâches et celles de son poste, les incidents, la passation, son pointage</td></tr>
+    <tr><td>Extra</td><td>Ses demandes, ses missions, son dossier, et les tâches du jour quand il est en service</td></tr>
+    <tr><td>RH</td><td>Les dossiers des extras et leur export</td></tr></tbody></table></div>
+</div></section>
+
+<section class="time" id="tarifs"><div class="w">
+  <h2>Tarifs par établissement</h2><p>30 jours d'essai de l'offre Pro, sans carte bancaire. Deux mois offerts avec l'engagement annuel.</p>
+  <div class="prices">
+    <div><h3>Essentiel</h3><strong>39 € <small>HT / mois</small></strong><ul><li>Tâches et checklists</li><li>Incidents et passation</li><li>Infos du jour</li><li>Historique et notifications</li></ul></div>
+    <div class="pro"><h3>Pro</h3><strong>69 € <small>HT / mois</small></strong><ul><li>Tout l'Essentiel</li><li>Pointage tablette et téléphone</li><li>Hygiène HACCP et export PDF</li><li>Extras : dossiers, vivier, demandes</li></ul></div>
+    <div><h3>Groupe</h3><strong>Sur devis</strong><ul><li>Tout le Pro</li><li>Plusieurs établissements</li><li>Accompagnement</li></ul></div>
+  </div>
+</div></section>
+
+<section class="end"><div class="w"><h2>Faites un service pour voir.</h2>
+  <p>La démo tourne entièrement dans votre navigateur : rien n'est envoyé, et vous pouvez tout remettre à zéro. Les SMS, les notifications et le paiement y sont désactivés.</p>
+  <a class="btn" href="demo/">Ouvrir la démo</a></div></section>
+</main>
+<footer><div class="w">Rushly · Le restaurant, les personnes et les données de la démo sont fictifs.</div></footer>
+</body>
+</html>
