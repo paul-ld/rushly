@@ -1,0 +1,186 @@
+# Mettre Rushly en ligne sur l'hébergement OVHcloud « Perso »
+
+Résultat : **https://app.rushly.ch**, sur votre hébergement actuel (cluster130). Pas de VPS, pas de SSH, pas de Node.
+Comptez **30 à 45 minutes**, plus l'attente du certificat SSL (souvent quelques minutes, au pire quelques heures).
+
+Vous n'avez **rien à commander ni à payer** : tout se fait avec ce que comprend l'offre Perso.
+
+## Comment ça marche, en bref
+
+```
+GitHub (main)  ──►  GitHub Actions teste, puis prépare la branche « ovh-deploy »  ──►  OVH la récupère dans ~/rushly
+                                                                                     site : https://app.rushly.ch
+~/rushly-data  (hors du dossier web, jamais sur GitHub) : config.php, clés, fichiers chiffrés, journaux, sauvegardes
+```
+
+Sur votre espace FTP, vous aurez donc, à côté de `www` (votre site actuel, qui ne bouge pas) :
+
+```
+~/www            votre site actuel, inchangé
+~/rushly         l'application (mise à jour automatiquement depuis GitHub)
+~/rushly-data    vos réglages et vos données (créé par vous, étape 4)
+```
+
+---
+
+## Étape 0 : publier la branche `ovh-deploy` (une seule fois)
+
+1. Sur GitHub, fusionnez la branche `claude/php-ovh` dans `main` (pull request → **Merge**).
+2. Onglet **Actions** de `paul-ld/rushly` → **OVH (PHP)** : le travail démarre seul après la fusion
+   (sinon : bouton **Run workflow**). Il dure 3 à 4 minutes.
+3. Quand il est vert ✅, une branche **`ovh-deploy`** apparaît dans le dépôt. C'est elle qu'OVH va récupérer.
+
+> Rien de secret ne part sur GitHub : la branche ne contient que le code. Le dépôt peut rester public.
+
+## Étape 1 : créer la base MySQL
+
+1. [Espace client OVHcloud](https://www.ovh.com/manager/) → **Web Cloud** → **Hébergements** → `rushlys.cluster130.hosting.ovh.net`.
+2. Onglet **Bases de données** → **Créer une base de données**.
+3. Choisissez **MySQL**, la version la plus récente proposée (8.0), et le type **Base de données incluse**.
+4. Utilisateur : par exemple `rushly` (OVH ajoute un préfixe). Mot de passe : un mot de passe long, **notez-le**.
+5. Validez. La création prend quelques minutes.
+6. Une fois créée, notez les 4 informations affichées dans la liste :
+   - **Serveur** (de la forme `rushlysxxx.mysql.db`)
+   - **Nom de la base**
+   - **Utilisateur**
+   - le **mot de passe** choisi
+
+Rushly crée lui-même ses tables au premier passage : il n'y a rien à importer.
+
+## Étape 2 : ajouter `app.rushly.ch` au multisite
+
+1. Toujours dans l'hébergement → onglet **Multisite** → **Ajouter un domaine ou un sous-domaine**.
+2. **Ajouter un domaine enregistré chez OVHcloud** → choisissez `rushly.ch` → **Suivant**.
+3. Remplissez :
+   - **Sous-domaine** : `app`
+   - **Dossier racine** : `rushly` (exactement, sans `www/` devant)
+   - **SSL** : coché ✅
+   - **Configurer automatiquement la zone DNS** : coché ✅ (le DNS de rushly.ch est chez OVH)
+   - Ne cochez pas « Créer aussi le sous-domaine www.app.rushly.ch ».
+   - Firewall et CDN : laissez par défaut.
+4. **Suivant** → **Valider**. La ligne `app.rushly.ch` apparaît, statut « En cours » puis « Activé ».
+
+> Si un enregistrement `app` existait déjà dans la zone DNS (essais précédents), OVH le remplace.
+> Sinon : **Noms de domaine → rushly.ch → Zone DNS**, supprimez l'ancien enregistrement `app` puis refaites l'étape.
+
+## Étape 3 : relier le dossier à GitHub
+
+1. Onglet **Multisite**, sur la ligne `app.rushly.ch`, cliquez sur **⋯** → **Configurer Git**
+   (ou **Ajouter un dépôt Git**, selon l'affichage).
+2. Remplissez :
+   - **Dépôt** : `https://github.com/paul-ld/rushly.git`
+   - **Branche** : `ovh-deploy`
+3. Validez. OVH télécharge la branche dans `~/rushly` (une à deux minutes).
+4. **Mise à jour automatique** : OVH affiche une **adresse de webhook**. Copiez-la, puis sur GitHub :
+   **Settings → Webhooks → Add webhook** → collez-la dans **Payload URL**, **Content type** : `application/json`,
+   événement **Just the push event** → **Add webhook**.
+   Ensuite, chaque mise à jour de `main` est en ligne quelques minutes après.
+
+> OVH demande un dossier vide : si l'étape échoue, supprimez le dossier `rushly` créé à l'étape 2
+> (par FTP, voir étape 4) puis recommencez.
+>
+> **Plan B sans Git** : sur GitHub → **Actions** → dernier travail « OVH (PHP) » → en bas, **Artifacts** → `rushly-ovh` :
+> c'est le contenu du site. Décompressez-le et envoyez-le par SFTP dans `~/rushly` (fichiers cachés compris :
+> `.htaccess`, `.user.ini`, `.ovhconfig`).
+
+## Étape 4 : le dossier de données et la configuration
+
+Il faut un logiciel FTP, par exemple **FileZilla** (gratuit).
+
+1. Hébergement → onglet **FTP - SSH** : notez le **serveur** (`ftp.cluster130.hosting.ovh.net`), le **login**,
+   et changez le mot de passe si vous ne l'avez plus.
+2. FileZilla → Hôte `sftp://ftp.cluster130.hosting.ovh.net`, port `22`, votre login et mot de passe → **Connexion rapide**.
+3. À la racine (là où vous voyez `www` et `rushly`), **créez le dossier `rushly-data`**.
+4. Sur votre ordinateur, ouvrez le modèle [`config.example.php`](config.example.php) (aussi présent sur le serveur dans
+   `rushly/src/config.example.php`), remplissez au minimum :
+   ```php
+   'DB_HOST' => 'rushlysxxx.mysql.db',  // « Serveur » de l'étape 1
+   'DB_NAME' => '…',                    // nom de la base
+   'DB_USER' => '…',                    // utilisateur
+   'DB_PASS' => '…',                    // mot de passe
+   'APP_URL' => 'https://app.rushly.ch',
+   ```
+5. Enregistrez-le sous le nom **`config.php`** et envoyez-le dans **`rushly-data`**.
+
+C'est tout : au premier passage, Rushly crée dans `rushly-data` le fichier `secret.json` (clés de chiffrement des
+photos et documents, clés des notifications), puis les dossiers `files`, `logs` et `sauvegardes`.
+
+## Étape 5 : PHP 8.4
+
+Le site contient un fichier `.ovhconfig` qui demande **PHP 8.4** pour `app.rushly.ch`.
+Vérifiez à l'étape 7 que la page de contrôle affiche bien 8.4. Sinon : hébergement → onglet **Informations générales**
+→ **Version PHP globale** → **Modifier** → **8.4**, environnement **production**.
+
+## Étape 6 : le certificat SSL (https)
+
+1. Hébergement → **Informations générales** → **Certificat SSL** : il doit indiquer **Let's Encrypt**.
+2. Si `app.rushly.ch` n'est pas encore couvert : **⋯** → **Régénérer le certificat SSL**.
+   (Le multisite doit avoir la colonne SSL « Activé ».) Comptez de quelques minutes à quelques heures.
+3. Rushly redirige tout seul `http://` vers `https://`.
+
+## Étape 7 : vérifier
+
+Ouvrez **https://app.rushly.ch/verif.php**. Chaque ligne doit être verte ✓, sauf « Sauvegarde quotidienne »
+tant que l'étape 8 n'a pas tourné. La page n'affiche aucun mot de passe ni clé.
+
+| Ligne rouge | Quoi faire |
+|---|---|
+| Connexion à la base MySQL | Vérifiez les 4 valeurs de `config.php` (étape 1). Le serveur se termine par `.mysql.db`. |
+| Dossier de données trouvé / config.php | Le dossier doit s'appeler `rushly-data` et être **à côté** de `rushly`, pas dedans. |
+| PHP 8.2 ou plus | Étape 5. |
+| post_max_size | Le fichier `.user.ini` du site est pris en compte au bout de 5 minutes environ. |
+| HTTPS actif | Étape 6, patientez. |
+
+## Étape 8 : la tâche planifiée (CRON, une fois par heure)
+
+Les rappels (oubli de dépointage, documents qui expirent, classement du mois…) se lancent tout seuls quand quelqu'un
+utilise l'application. La tâche planifiée est le filet de sécurité de la nuit, et elle fait la sauvegarde du jour.
+
+1. Hébergement → onglet **Tâches planifiées - Cron** → **Ajouter une planification**.
+2. **Commande à exécuter** : `rushly/cron/cron.php`
+3. **Langage** : PHP 8.4
+4. **Activation** : activée. **Rapport par e-mail** : à vous de voir (utile au début).
+5. **Fréquence** (mode simple) : **chaque jour**, **toutes les heures**.
+6. Validez. Une heure plus tard, la page `verif.php` doit montrer une « Sauvegarde quotidienne » récente.
+
+## Étape 9 : premier compte
+
+1. Ouvrez **https://app.rushly.ch**, tapez votre numéro, **Recevoir un code par SMS**.
+2. **Sans Twilio**, aucun SMS ne part : le code est écrit dans **`rushly-data/logs/sms.log`** (ouvrez-le avec FileZilla).
+   Il n'est jamais affiché dans l'application ni renvoyé par le serveur.
+3. Tapez le code, puis créez votre établissement. Vous en êtes le propriétaire (30 jours d'essai Pro).
+
+> Pour vos équipes, il faut de vrais SMS : créez un compte [Twilio](https://www.twilio.com/), puis remplissez
+> `TWILIO_SID`, `TWILIO_TOKEN` et `TWILIO_FROM` dans `config.php` (pas besoin de redéployer).
+
+## Sauvegardes
+
+| Quoi | Où | Durée |
+|---|---|---|
+| Base (export SQL compressé) + photos et documents (chiffrés) | `rushly-data/sauvegardes`, chaque jour par la tâche planifiée | 30 jours |
+| Instantanés de l'hébergement | OVH, automatique (onglet **FTP - SSH** → **Restaurer une sauvegarde**) | 14 jours |
+| Base MySQL | OVH, automatique (onglet **Bases de données** → **⋯** → **Restaurer une sauvegarde**) | plusieurs jours |
+
+À faire vous-même, une fois par mois : téléchargez le dossier `rushly-data/sauvegardes` sur votre ordinateur.
+**Gardez à part une copie de `rushly-data/secret.json`** (et de `config.php`) : sans `secret.json`,
+les photos et documents sauvegardés ne peuvent plus être lus.
+
+Restaurer la base : onglet **Bases de données** → **⋯** → **Importer un fichier** → choisissez un `base-….sql.gz`.
+Restaurer les fichiers : décompressez `fichiers-….tar.gz` dans `rushly-data/files`.
+
+## Mettre à jour Rushly
+
+Rien à faire sur OVH : une modification fusionnée dans `main` est testée par GitHub Actions, publiée dans `ovh-deploy`,
+puis récupérée par OVH grâce au webhook (étape 3). Si l'un des tests échoue, rien n'est mis en ligne.
+
+## Bon à savoir
+
+- **Démo et site de présentation** : ils restent sur GitHub Pages (`index.html`, `demo/`), inchangés.
+- **Ce qui est moins précis que sur un serveur Node** : sans visite pendant la nuit, le rappel « Pensez à pointer
+  votre départ » (30 min après le service), l'alerte au manager (60 min) et l'envoi d'une demande d'extras à tout
+  le vivier après le délai des favoris peuvent partir jusqu'à **1 heure** plus tard. En journée, dès que quelqu'un
+  utilise l'application, ils partent à la minute près.
+- **Ce qui est impossible sur cette offre** : des tâches à la minute garanties, Node, SSH, un programme qui tourne en continu.
+- **Codes PIN** : ils sont protégés par bcrypt (au lieu de scrypt dans la version Node). Sans incidence : la base
+  en ligne démarre vide.
+- **Fichier `DEPLOIEMENT.md`** : il décrit l'ancienne solution VPS + Docker. Il ne sert pas pour cette offre.

@@ -9,6 +9,7 @@ pointage, heures, congés, extras.
   - `server/rushly.js` : base de données, règles et API (reconstruit depuis la version compilée, d'où les noms courts)
   - `server/features.js` : rythme des checklists, points et classement, heures sup, congés
   - `client/app.js`, `client/features.js` : l'application (Preact)
+  - `php/` : version PHP + MySQL pour l'hébergement mutualisé OVH, guide pas à pas dans `php/GUIDE-OVH.md`
   - `DEPLOIEMENT.md` : mise en ligne sur un VPS OVHcloud
 
 ```bash

@@ -56,6 +56,14 @@ function diff(a, b, p = "") {
   // Durées calculées à partir de l'heure de la requête : quelques millisecondes d'écart entre les deux serveurs
   if (/duration|_ms$/.test(p) && typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 5000) return [];
   if (typeof a !== typeof b || Array.isArray(a) !== Array.isArray(b) || (a === null) !== (b === null)) return [`${p}: ${JSON.stringify(a)?.slice(0, 120)} ≠ ${JSON.stringify(b)?.slice(0, 120)}`];
+  // Tâches sans heure (due_at NULL) : à égalité dans « ORDER BY due_at », SQLite et MySQL les rendent dans un ordre
+  // différent. Seul cas toléré : mêmes tâches, ordre libre parmi celles qui n'ont pas d'heure.
+  if (/^\.(done|todo|late)$/.test(p) && Array.isArray(a) && Array.isArray(b) && a.length === b.length) {
+    const key = (x) => [x.due_at ?? -1, x.id];
+    const sort = (l) => [...l].sort((x, y) => key(x)[0] - key(y)[0] || key(x)[1] - key(y)[1]);
+    if (a.map((x) => x.due_at ?? null).join() !== b.map((x) => x.due_at ?? null).join()) return [`${p}: ordre des heures différent`];
+    return diff(sort(a), sort(b), p + "[]");
+  }
   if (a && typeof a === "object") {
     if (Array.isArray(a) && a.length !== b.length) return [`${p}: longueur ${a.length} ≠ ${b.length}`];
     const keys = new Set([...Object.keys(a), ...Object.keys(b)]);

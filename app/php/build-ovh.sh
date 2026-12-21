@@ -8,7 +8,7 @@ OUT="${1:-dist-ovh}"
 node build.mjs
 rm -rf "$OUT" && mkdir -p "$OUT"
 cp public/index.html public/app.js public/style.css public/sw.js public/manifest.webmanifest public/icon.svg public/icon-192.png public/icon-512.png "$OUT/"
-cp php/public/index.php php/public/verif.php php/public/.htaccess php/public/.user.ini "$OUT/"
+cp php/public/index.php php/public/verif.php php/public/.htaccess php/public/.user.ini php/public/.ovhconfig "$OUT/"
 cp -r php/src php/vendor php/cron "$OUT/"
 cp php/config.example.php "$OUT/src/config.example.php"
 cat > "$OUT/LISEZMOI.txt" <<'TXT'
