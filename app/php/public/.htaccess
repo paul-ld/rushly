@@ -1,0 +1,39 @@
+# Rushly sur hébergement mutualisé (Apache)
+Options -Indexes -MultiViews
+DirectoryIndex index.php
+RewriteEngine On
+
+# HTTPS obligatoire
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+# Fichiers de l'application (app.js, style.css, icônes…) servis directement
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteCond %{REQUEST_URI} !\.php$
+RewriteRule ^ - [L]
+
+# Tout le reste (API, pages imprimables, application) passe par index.php
+RewriteRule ^ index.php [L,QSA]
+
+# L'en-tête Authorization n'est pas transmis à PHP par défaut
+SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "same-origin"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Strict-Transport-Security "max-age=31536000"
+  <FilesMatch "\.(js|css|png|svg|webmanifest)$">
+    Header set Cache-Control "public, max-age=3600"
+  </FilesMatch>
+  <FilesMatch "^sw\.js$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+
+<IfModule mod_php.c>
+  php_value post_max_size 20M
+  php_value upload_max_filesize 20M
+  php_value memory_limit 256M
+</IfModule>
