@@ -17,7 +17,9 @@ Dans **Web Cloud → Noms de domaine → votre domaine → Zone DNS**, ajoutez :
 |------|--------------|-------|
 | A    | app          | IP du VPS |
 
-(Pour `app.rushly.fr` par exemple. Comptez quelques minutes à quelques heures.)
+(Ici : `app` pour obtenir `app.rushly.ch`. Comptez quelques minutes à quelques heures.)
+
+Si `rushly.ch` n'est pas géré chez OVHcloud, ajoutez cette ligne A chez le registraire du domaine (Infomaniak, Hostpoint…).
 
 ## 3. Installer Rushly sur le VPS
 
@@ -37,13 +39,13 @@ git clone https://github.com/paul-ld/rushly.git && cd rushly/app
 cp .env.example .env && nano .env
 ```
 
-Dans `.env`, mettez au minimum `DOMAIN` et `APP_URL` (votre adresse). Puis :
+Dans `.env`, gardez `DOMAIN=app.rushly.ch` et `APP_URL=https://app.rushly.ch`. Puis :
 
 ```bash
 cd deploy && docker compose --env-file ../.env up -d --build
 ```
 
-Caddy obtient le certificat HTTPS tout seul. Ouvrez `https://app.votre-domaine.fr` : la page de connexion s'affiche.
+Caddy obtient le certificat HTTPS tout seul. Ouvrez `https://app.rushly.ch` : la page de connexion s'affiche.
 
 ## 4. Premier compte
 
