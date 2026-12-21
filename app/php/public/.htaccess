@@ -8,9 +8,12 @@ RewriteCond %{HTTPS} !=on
 RewriteCond %{HTTP:X-Forwarded-Proto} !=https
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 
-# Fichiers de l'application (app.js, style.css, icônes…) servis directement
+# Le code et la tâche planifiée ne sont jamais servis
+RewriteRule ^(src|vendor|cron)(/|$) - [F,L]
+RewriteRule (^|/)\.(?!well-known) - [F,L]
+
+# Fichiers existants (app.js, style.css, icônes, verif.php…) servis directement
 RewriteCond %{REQUEST_FILENAME} -f
-RewriteCond %{REQUEST_URI} !\.php$
 RewriteRule ^ - [L]
 
 # Tout le reste (API, pages imprimables, application) passe par index.php

@@ -71,7 +71,8 @@ function handle_request(): void {
         $res->status(404)->json(['error' => 'Route inconnue']);
       if (!$res->sent) $res->status(404)->send('Not found');
     } else {
-      $f = is_file(__DIR__ . '/../public/index.html') ? __DIR__ . '/../public/index.html' : dirname(__DIR__, 2) . '/public/index.html';
+      // index.html : à la racine du site en ligne, dans app/public en développement
+      foreach ([dirname(__DIR__) . '/index.html', dirname(__DIR__, 2) . '/public/index.html'] as $f) if (is_file($f)) break;
       $res->set('Cache-Control', 'no-cache')->send((string) file_get_contents($f));
     }
   } catch (HttpError $e) {

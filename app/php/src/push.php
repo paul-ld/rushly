@@ -41,7 +41,7 @@ function vapid_header(string $endpoint): string {
   [$pub, $priv] = vapid_keys();
   $u = parse_url($endpoint);
   $head = b64url(json_encode(['typ' => 'JWT', 'alg' => 'ES256']));
-  $claims = b64url(json_encode(['aud' => "{$u['scheme']}://{$u['host']}", 'exp' => time() + 12 * 3600, 'sub' => config('VAPID_SUBJECT', 'mailto:admin@example.com')], JSON_UNESCAPED_SLASHES));
+  $claims = b64url(json_encode(['aud' => "{$u['scheme']}://{$u['host']}" . (isset($u['port']) ? ":{$u['port']}" : ''), 'exp' => time() + 12 * 3600, 'sub' => config('VAPID_SUBJECT', 'mailto:admin@example.com')], JSON_UNESCAPED_SLASHES));
   $key = openssl_pkey_get_private(p256_private_pem(b64url_dec($priv), b64url_dec($pub)));
   openssl_sign("$head.$claims", $sig, $key, OPENSSL_ALGO_SHA256);
   return "vapid t=$head.$claims." . b64url(ecdsa_raw($sig)) . ", k=$pub";

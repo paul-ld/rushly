@@ -2,8 +2,8 @@
 // Tâche planifiée OVH (toutes les heures) : filet de sécurité si personne n'utilise l'application.
 // Lance aussi la sauvegarde une fois par jour.
 if (PHP_SAPI !== 'cli' && !isset($_SERVER['OVH_CRON'])) { http_response_code(404); exit; }
-require __DIR__ . '/src/app.php';
-require __DIR__ . '/src/backup.php';
+require dirname(__DIR__) . '/src/app.php';
+require dirname(__DIR__) . '/src/backup.php';
 
 $ran = lazy_tick(true);
 echo date('c'), $ran ? " tâches faites\n" : " déjà en cours ailleurs\n";
