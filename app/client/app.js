@@ -1,5 +1,9 @@
 // Rushly : application (Preact + htm intégrés).
 // Fichier reconstruit depuis la version compilée : les noms courts viennent de la minification.
+import {
+  HoursPage, MyHoursPage, LeavesPage, LeaderboardPage, HomeExtras, PaceBanner, paceBlocked, durationHint, MIN_OPTIONS, minLabel,
+  pointsToast, OtBadge,
+} from "./features.js";
 function Gt(t, e) {
   for (var n in e) t[n] = e[n];
   return t;
@@ -762,7 +766,7 @@ async function Ce(t, { method: e = "GET", body: n } = {}) {
     r = await s.json().catch(() => ({}));
   if (!s.ok) {
     let o = new Error(r.error || "Erreur r\xE9seau, r\xE9essayez");
-    throw ((o.status = s.status), o);
+    throw ((o.status = s.status), (o.data = r), o);
   }
   return r;
 }
@@ -1101,6 +1105,8 @@ gf = (t) => {
   gear: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M12 2v3 M12 19v3 M4.9 4.9l2.1 2.1 M17 17l2.1 2.1 M2 12h3 M19 12h3 M4.9 19.1 7 17 M17 7l2.1-2.1",
   card: "M3 6h18v12H3z M3 10h18",
   tablet: "M5 3h14v18H5z M11 18h2",
+  sun: "M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z M12 1v2 M12 21v2 M4.2 4.2l1.4 1.4 M18.4 18.4l1.4 1.4 M1 12h2 M21 12h2 M4.2 19.8l1.4-1.4 M18.4 5.6l1.4-1.4",
+  trophy: "M8 21h8 M12 17v4 M7 4h10v5a5 5 0 0 1-10 0z M7 6H4v1a3 3 0 0 0 3 3 M17 6h3v1a3 3 0 0 1-3 3",
   star: "M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3l-5.5 2.9 1-6.2L3 9.6l6.2-.9z",
   lock: "M6 11h12v10H6z M8 11V8a4 4 0 0 1 8 0v3",
   info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 11v6 M12 7.5v.5",
@@ -1198,11 +1204,12 @@ async function xr(t, e, n) {
     if (!s) return me("Photo de preuve demand\xE9e", !0);
     i = s.dataUrl;
   }
-  (await n(() =>
+  let r = await n(() =>
     W(`/tasks/${t.id}/toggle`, {
       photo: i,
     }),
-  )) && e();
+  );
+  r && (pointsToast(r), e());
 }
 function Mr() {
   let t = X.me,
@@ -1243,6 +1250,8 @@ function Mr() {
       _`<a class="card dark" href="#/depointages" style="display:flex;gap:12px;align-items:center;text-decoration:none">
       <${N} n="clock" /><b style="flex:1">${e.pending_punches} dépointage${e.pending_punches > 1 ? "s" : ""} à valider</b><${N} n="chev" /></a>`
     }
+
+    <${HomeExtras} data=${e} />
 
     ${
       e.incidents_total > 0 &&
@@ -1386,12 +1395,13 @@ function vd({ id: t }) {
     <${q} backTo="/taches" title=${e.title} sub=${`Poste ${e.zone}${e.before_at ? ` \xB7 avant ${z(e.before_at)}` : ""}${e.after_at ? ` \xB7 \xE0 partir de ${z(e.after_at)}` : ""}`} />
     <div style="display:flex;justify-content:space-between;font-size:15px"><span>${r} sur ${e.items.length} faites</span><b>${Math.round(o * 100)} %</b></div>
     <div style="margin-bottom:16px"><${Cr} pct=${o} /></div>
+    <${PaceBanner} data=${e} />
     <div class="card flush">${e.items.map(
       (c) => _`<div class="row ${c.done_at ? "" : "cream"}">
-      <${Io} big on=${!!c.done_at} label=${c.title} onClick=${() => xr(c, i, s)} />
+      <${Io} big on=${!!c.done_at} label=${c.title} onClick=${() => paceBlocked(e, c) || xr(c, i, s)} />
       <div class="grow"><div class="t ${c.done_at ? "n" : ""}">${c.title}</div>
-        ${c.done_at ? _`<div class="s">${c.done_name} · ${z(c.done_at)}${c.photo_file ? _` · <a href=${`/api/files/${c.photo_file}`} target="_blank">photo</a>` : ""}</div>` : _`<div class="s ${c.photo_required ? "brand" : ""}">${c.photo_required ? "Photo de preuve demand\xE9e" : "\xC0 faire"}</div>`}</div>
-      ${!c.done_at && !!c.photo_required && _`<button class="btn dark small" onClick=${() => xr(c, i, s)}><${N} n="camera" s=${18} />Photo</button>`}
+        ${c.done_at ? _`<div class="s">${c.done_name} · ${z(c.done_at)}${c.photo_file ? _` · <a href=${`/api/files/${c.photo_file}`} target="_blank">photo</a>` : ""}</div>` : _`<div class="s ${c.photo_required ? "brand" : ""}">${c.photo_required ? "Photo de preuve demand\xE9e" : "\xC0 faire"}${durationHint(c, e)}</div>`}</div>
+      ${!c.done_at && !!c.photo_required && _`<button class="btn dark small" onClick=${() => paceBlocked(e, c) || xr(c, i, s)}><${N} n="camera" s=${18} />Photo</button>`}
     </div>`,
     )}</div>
     <a class="btn block" href="#/signaler" style="margin-top:16px"><span style="color:var(--brand)"><${N} n="alert" /></span>Un problème ? Signaler</a>`;
@@ -1679,6 +1689,8 @@ function $d({ id: t }) {
         p($, {
           label: y.target.value,
         })} />
+      <select class="chip ${g.min_sec ? "on" : ""}" style="padding:6px 6px;max-width:92px" title="Durée minimale : on ne peut pas cocher ce point plus vite" aria-label="Durée minimale"
+        value=${g.min_sec || 0} onChange=${(y) => p($, { min_sec: Number(y.target.value) })}>${MIN_OPTIONS.map((m) => _`<option value=${m}>${minLabel(m)}</option>`)}</select>
       <button class="chip ${g.photo ? "on brand" : ""}" style="padding:6px 10px" aria-pressed=${g.photo} title="Photo de preuve" aria-label="Photo de preuve" onClick=${() =>
         p($, {
           photo: !g.photo,
@@ -2438,7 +2450,9 @@ function Qd() {
     [l, p] = te(),
     u = t.est.settings.posts || ["Bar", "Salle", "Cuisine", "Plonge"],
     f = t.member.role === "owner",
-    T = Ke(t);
+    T = Ke(t),
+    { data: ov } = Z(T && Gn(t) ? "/overtime" : null),
+    ovOf = Object.fromEntries((ov?.rows || []).map((y) => [y.member_id, y]));
   if (!e) return tt(e, n, i);
   let h = f ? ["employee", "extra", "manager", "hr", "owner"] : ["employee", "extra"],
     b = async (y) => {
@@ -2462,6 +2476,7 @@ function Qd() {
         post: o.post,
         role: o.role,
         favorite: o.favorite,
+        weekly_hours: o.role === "extra" || o.weekly_hours === "" || o.weekly_hours == null ? null : Number(o.weekly_hours),
       };
       if (o.pin) {
         if (!/^\d{4}$/.test(o.pin)) return me("Le PIN fait 4 chiffres", !0);
@@ -2497,10 +2512,11 @@ function Qd() {
           ...y,
           pin: "",
           favorite: !!y.favorite,
+          weekly_hours: y.weekly_hours ?? "",
         })}>
       <${at} name=${y.name} small grey=${y.status === "off"} />
       <div class="grow"><div class="t">${y.name || y.phone}${y.favorite ? " \u2605" : ""}</div><div class="s">${ht[y.role]}${y.post ? ` \xB7 ${y.post}` : ""}${y.has_pin ? "" : " \xB7 sans PIN"}${y.active ? "" : " \xB7 retir\xE9"}</div></div>
-      <span class="badge ${Pr[y.status][0]}">${Pr[y.status][1]}</span></button>`,
+      <span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="badge ${Pr[y.status][0]}">${Pr[y.status][1]}</span><${OtBadge} row=${ovOf[y.id]} short /></span></button>`,
     )}</div>
 
     ${
@@ -2575,6 +2591,16 @@ function Qd() {
           ...o,
           post: y,
         })} />
+      ${
+        o.role !== "extra" &&
+        _`<label class="lbl">Contrat (heures par semaine)</label>
+      <input class="input" type="number" min="0" max="60" step="0.5" placeholder=${`${t.est.settings.contract_hours ?? 35} (par d\xE9faut)`} value=${o.weekly_hours} onInput=${(y) =>
+        c({
+          ...o,
+          weekly_hours: y.target.value,
+        })} />
+      ${ovOf[o.id] && _`<div class="s" style="margin-top:6px">Ce mois : ${Xt(ovOf[o.id].worked_ms)} travaillées · <${OtBadge} row=${ovOf[o.id]} /></div>`}`
+      }
       <label class="lbl">Nouveau code PIN (tablette)</label>
       <input class="input" inputmode="numeric" maxlength="4" placeholder=${o.has_pin ? "\u2022\u2022\u2022\u2022 (inchang\xE9)" : "4 chiffres"} value=${o.pin} onInput=${(
         y,
@@ -3318,6 +3344,8 @@ function Jd() {
       ${s("#/modeles", "list", "Checklists")}
       ${e && s("#/depointages", "clock", "D\xE9pointages")}
       ${e && s("#/heures", "calendar", "Heures")}
+      ${s("#/conges", "sun", "Cong\xE9s", "green")}
+      ${t.est.settings.points_enabled && s("#/classement", "trophy", "Classement", "amber")}
       ${e && s("#/extras", "userplus", "Extras", "brand")}
       ${s("#/historique", "file", "Historique")}
     </div>
@@ -3384,6 +3412,14 @@ function qd() {
   return _`
     <${q} title=${t.member.role === "extra" ? "Profil" : "Mon profil"} backTo=${Ke(t) ? "/menu" : void 0} sub=${`${ht[t.member.role]} \xB7 ${t.est.name}`} />
     ${t.member.role !== "hr" && _`<${Cf} />`}
+    ${
+      t.member.role !== "hr" &&
+      _`<div class="card flush">
+      ${Gn(t) && _`<a class="row" href="#/mes-heures"><${N} n="calendar" /><div class="grow t">Mes heures</div><${N} n="chev" /></a>`}
+      ${t.member.role !== "extra" && _`<a class="row" href="#/conges"><${N} n="sun" /><div class="grow t">Mes congés</div><${N} n="chev" /></a>`}
+      ${t.est.settings.points_enabled && ["employee", "extra"].includes(t.member.role) && _`<a class="row" href="#/classement"><${N} n="trophy" /><div class="grow t">Points et classement</div><${N} n="chev" /></a>`}
+    </div>`
+    }
     <div class="card" style=${u && !t.user.name ? "border:2px solid var(--brand)" : ""}><label class="lbl" style="margin-top:0">Prénom et nom</label>
       <div style="display:flex;gap:8px"><input class="input" value=${s} onInput=${(T) => r(T.target.value)} autocomplete="name" />
         <button class="btn dark" disabled=${l || !s.trim() || s === t.user.name} onClick=${async () => {
@@ -3620,6 +3656,18 @@ function eu() {
       ${p("break_auto_after_h", "\u2026 au-del\xE0 de", "h")}
       ${p("forget_reminder_min", "Rappel d\u2019oubli de d\xE9pointage apr\xE8s la fin du service", "min")}
       ${p("forget_alert_min", "Alerte au manager apr\xE8s", "min")}
+    </div>
+    <label class="lbl">Checklists et motivation</label>
+    <div class="card flush">
+      ${u("anti_rush", "D\xE9lai minimum entre deux t\xE2ches", "On ne peut pas tout cocher d'un coup. Chaque point peut avoir sa dur\xE9e dans le mod\xE8le.")}
+      ${c.anti_rush && p("task_min_sec", "D\xE9lai par d\xE9faut", "s")}
+      ${u("points_enabled", "Points et classement du mois", "1 t\xE2che faite = 1 point, gagnant annonc\xE9 le 1er du mois")}
+    </div>
+    <label class="lbl">Heures suppl\xE9mentaires</label>
+    <div class="card flush">
+      ${p("contract_hours", "Contrat par d\xE9faut", "h / sem.")}
+      ${p("overtime_warn_h", "En orange \xE0 partir de", "h / mois")}
+      ${p("overtime_alert_h", "En rouge \xE0 partir de", "h / mois")}
     </div>
     <label class="lbl">Extras</label>
     <div class="card flush">
@@ -3913,7 +3961,10 @@ var nu, iu, ru, xf;
     ["/hygiene", Pd],
     ["/reception", Fd],
     ["/depointages", Ud],
-    ["/heures", Bd],
+    ["/heures", HoursPage],
+    ["/mes-heures", MyHoursPage],
+    ["/conges", LeavesPage],
+    ["/classement", LeaderboardPage],
     ["/equipe", Qd],
     ["/extras", yo],
     ["/extras/dispo", Wd],
@@ -3934,3 +3985,10 @@ var nu, iu, ru, xf;
   (xf = ["/taches", "/checklist/:id", "/signaler", "/incidents/:id"]));
 _o(_`<${kf} />`, document.getElementById("app"));
 "serviceWorker" in navigator && navigator.serviceWorker.register("/sw.js").catch(() => {});
+
+// Pour client/features.js
+export {
+  _ as html, Q as useState, ge as useEffect, Z as useApi, te as useAction, W as post, Ce as api, me as toast, he as go, q as Header,
+  N as Icon, Re as Loading, ke as ErrorBox, X as store, Ke as isManager, Vt as isoDate, Ue as shortDate, Xt as dur, z as hhmm,
+  Lt as Segmented, et as Choices, Be as Footer, at as Avatar, bn as Sheet, Cr as Progress, Gn as isPro, vo as getQuery,
+};

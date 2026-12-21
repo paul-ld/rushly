@@ -1,0 +1,23 @@
+# Rushly sur un VPS : l'application + Caddy (HTTPS automatique avec Let's Encrypt).
+services:
+  rushly:
+    build: ..
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - rushly-data:/data
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [rushly]
+volumes:
+  rushly-data:
+  caddy-data:

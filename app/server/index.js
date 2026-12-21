@@ -4,6 +4,9 @@ import path from "node:path";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { authMiddleware, routesCore, routesService, routesExtras, tick, DEV_MODE, get } from "./rushly.js";
+import { routesFeatures, installFeatures } from "./features.js";
+
+installFeatures();
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.PORT) || 3000;
@@ -28,6 +31,7 @@ app.use(["/api", "/print"], authMiddleware);
 routesCore(app);
 routesService(app);
 routesExtras(app);
+routesFeatures(app);
 
 app.get("/healthz", (req, res) => {
   get("SELECT 1 ok");
@@ -45,7 +49,7 @@ app.use((err, req, res, next) => {
   if (!err.status || err.status >= 500) console.error(err);
   if (res.headersSent) return next(err);
   const status = err.status || (err.type === "entity.too.large" ? 413 : 500);
-  res.status(status).json({ error: err.status ? err.message : status === 413 ? "Fichier trop lourd" : "Erreur du serveur, réessayez" });
+  res.status(status).json({ ...(err.status && err.data), error: err.status ? err.message : status === 413 ? "Fichier trop lourd" : "Erreur du serveur, réessayez" });
 });
 
 setInterval(() => {

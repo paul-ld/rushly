@@ -1,6 +1,9 @@
 // Démo : le serveur Rushly tourne dans le navigateur, fetch("/api/…") lui est envoyé directement.
 import { files, state, savedDb, persist, reset } from "./store.js";
 import { authMiddleware, routesCore, routesService, routesExtras, tick } from "../server/rushly.js";
+import { routesFeatures, installFeatures } from "../server/features.js";
+
+installFeatures();
 
 if (!savedDb) {
   files.set("public/icon-192.png", new Uint8Array(await (await fetch("icon-192.png")).arrayBuffer()));
@@ -22,6 +25,7 @@ const router = Object.fromEntries(
 routesCore(router);
 routesService(router);
 routesExtras(router);
+routesFeatures(router);
 
 async function handle(method, url, { headers = {}, body } = {}) {
   const u = new URL(url, "http://demo");
@@ -59,7 +63,7 @@ async function handle(method, url, { headers = {}, body } = {}) {
     }
   } catch (e) {
     if (!e.status) console.error(e);
-    res.status(e.status || 500).json({ error: e.status ? e.message : "Erreur de la démo, réessayez" });
+    res.status(e.status || 500).json({ ...(e.status && e.data), error: e.status ? e.message : "Erreur de la démo, réessayez" });
   }
   if (method !== "GET") persist();
   return new Response(out.body, { status: out.status, headers: out.headers });

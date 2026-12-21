@@ -10,6 +10,8 @@ import {
   QRCode,
   DEV,
 } from "./platform.js";
+// Fonctions ajoutées par features.js (installFeatures) : rythme des checklists, points, congés…
+const H = {};
 const { generateVAPIDKeys: gs, setVapidDetails: vs, sendNotification: Is } = webpush;
 var Mt, kt, el, Ss, M, O, C, si, qi, Ne;
 // ---- an
@@ -880,7 +882,7 @@ function fc(t) {
       F(n, [...V, "hr"]);
       let s = to(n.est.id),
         r = M(
-          `SELECT m.id, m.role, m.post, m.favorite, m.active, (m.pin_hash IS NOT NULL) has_pin, u.name, u.phone
+          `SELECT m.id, m.role, m.post, m.favorite, m.active, m.weekly_hours, (m.pin_hash IS NOT NULL) has_pin, u.name, u.phone
       FROM members m JOIN users u ON u.id = m.user_id WHERE m.est_id = ? ORDER BY m.active DESC, u.name`,
           n.est.id,
         );
@@ -911,6 +913,12 @@ function fc(t) {
           (r.role === "owner" && !o.active && w(400, "Impossible de retirer un propri\xE9taire"),
           C("UPDATE members SET active = ? WHERE id = ?", o.active ? 1 : 0, r.id)),
         o.favorite !== void 0 && C("UPDATE members SET favorite = ? WHERE id = ?", o.favorite ? 1 : 0, r.id),
+        o.weekly_hours !== void 0 &&
+          C(
+            "UPDATE members SET weekly_hours = ? WHERE id = ?",
+            o.weekly_hours === null || o.weekly_hours === "" ? null : Math.max(0, Math.min(60, Number(o.weekly_hours) || 0)),
+            r.id,
+          ),
         o.name && C("UPDATE users SET name = ? WHERE id = ?", String(o.name).slice(0, 60), r.user_id),
         i.json({
           ok: !0,
@@ -1226,7 +1234,7 @@ function vc(t, e, n) {
     o = Number(r.lastInsertRowid);
   JSON.parse(n.items).forEach((c, l) =>
     C(
-      "INSERT INTO tasks (est_id, service_key, checklist_id, position, title, post, due_at, photo_required, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+      "INSERT INTO tasks (est_id, service_key, checklist_id, position, title, post, due_at, photo_required, min_sec, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
       t.id,
       e.key,
       o,
@@ -1235,6 +1243,7 @@ function vc(t, e, n) {
       ro(n.zone),
       s,
       c.photo ? 1 : 0,
+      Math.max(0, Math.min(3600, Number(c.min_sec) || 0)),
       Date.now(),
     ),
   );
@@ -1383,6 +1392,7 @@ function Ic(t) {
       pending_punches: p
         ? O("SELECT COUNT(*) n FROM punches WHERE est_id = ? AND status = 'pending'", o.id).n
         : 0,
+      ...H.homeExtras(i, r),
       hygiene:
         Rt(o) === "pro"
           ? {
@@ -1434,12 +1444,15 @@ function Ic(t) {
       });
     }),
     t.get("/api/checklists/:id", (i, s) => {
-      F(i);
+      let me = F(i);
       let r = O("SELECT * FROM checklists WHERE id = ? AND est_id = ?", Number(i.params.id), i.est.id);
       r || w(404, "Checklist introuvable");
+      io(i, me) && H.markChecklistOpen(r.id, me);
       let o = $e(i.est.id);
       s.json({
         ...r,
+        pace: H.paceInfo(i.est, me, r),
+        now: Date.now(),
         items: M(
           "SELECT * FROM tasks WHERE checklist_id = ? ORDER BY (done_at IS NOT NULL), position",
           r.id,
@@ -1500,6 +1513,7 @@ function Ic(t) {
           C("UPDATE tasks SET done_at = NULL, done_by = NULL, photo_file = NULL WHERE id = ?", o.id));
       else {
         o.photo_required && !i.body.photo && w(400, "Photo de preuve demand\xE9e");
+        H.paceCheck(i, r, o);
         let c = i.body.photo
           ? yt({
               estId: i.est.id,
@@ -1518,6 +1532,8 @@ function Ic(t) {
       }
       s.json({
         ok: !0,
+        done: !o.done_at,
+        points: Ne(i.est).points_enabled ? H.monthPoints(i.est.id, r.id) : null,
       });
     }),
     t.get("/api/templates", (i, s) => {
@@ -1544,6 +1560,7 @@ function Ic(t) {
             .trim()
             .slice(0, 140),
           photo: !!T.photo,
+          min_sec: Math.max(0, Math.min(3600, Math.round(Number(T.min_sec) || 0))),
         }))
         .filter((T) => T.label);
     ((!o || !c.length) && w(400, "Titre et au moins un point obligatoires"),
@@ -3095,6 +3112,7 @@ ${g.map(($) => `<tr><td>${fe($.in_at)}</td><td>${Ye($.in_at)}</td><td>${Ye($.out
 }
 function pf() {
   let t = Date.now();
+  H.featuresTick?.(t);
   for (let e of M(
     "SELECT * FROM dispo_requests WHERE mode = 'favorites' AND status = 'ouverte' AND broadcast_all_at <= ?",
     t,
@@ -3216,6 +3234,7 @@ Ac = (t, e, n) => ({
   duration: t.out_at ? t.out_at - t.in_at - t.break_min * 6e4 : null,
 });
 export {
+  H as hooks,
   Mt as DATA_DIR,
   qi as DEFAULT_SETTINGS,
   M as all,

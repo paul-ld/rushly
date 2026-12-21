@@ -9,5 +9,7 @@ if (process.env.NODE_ENV === "production" && !process.argv.includes("--force")) 
 }
 for (const f of ["rush.db", "rush.db-wal", "rush.db-shm"]) fs.rmSync(path.join(dir, f), { force: true });
 fs.rmSync(path.join(dir, "files"), { recursive: true, force: true });
+const { installFeatures } = await import("./features.js");
+installFeatures();
 const { seedDemo } = await import("./seed.js");
 seedDemo();

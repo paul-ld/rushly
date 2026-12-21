@@ -1,4 +1,5 @@
 // Données fictives de la démo : « Le Comptoir ».
+import { seedFeatures } from "./seed-features.js";
 import { fs as je, path as Pe } from "./platform.js";
 import {
   run as ue,
@@ -302,6 +303,7 @@ export function seedDemo() {
     "Gros week-end en vue : pensez \xE0 r\xE9pondre aux demandes \u{1F64F}",
     J - 2 * rt,
   );
+  seedFeatures(_e, le);
   console.log(`D\xE9mo pr\xEAte : \xAB Le Comptoir \xBB \xB7 service ${st.key}
   Propri\xE9taire 06 00 00 00 01 \xB7 Manager \u202602 \xB7 Employ\xE9 (Tom, bar) \u202603 \xB7 Extra (Julien) \u202606 \xB7 RH \u202608 \xB7 PIN tablette 1234`);
 }
