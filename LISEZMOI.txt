@@ -1,0 +1,4 @@
+Rushly, version pour hébergement mutualisé (PHP 8.2+ et MySQL).
+Ce dossier ne contient aucun secret. La configuration (config.php) et les données
+vont dans le dossier rushly-data, à côté de ce dossier et hors du dossier web.
+Guide pas à pas : app/php/GUIDE-OVH.md sur GitHub.
