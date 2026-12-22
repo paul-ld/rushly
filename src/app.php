@@ -83,7 +83,8 @@ function handle_request(): void {
   }
   http_response_code($res->status);
   foreach ($res->headers as $k => $v) header("$k: $v");
-  header('Content-Length: ' . strlen($res->body));
+  // Pas de Content-Length : Apache compresse en gzip chez OVH, et une longueur fausse casse la page en HTTP/2
+  if (!function_exists('fastcgi_finish_request')) header('Content-Length: ' . strlen($res->body));
   echo $res->body;
 
   // Après la réponse : notifications push et tâches de fond
