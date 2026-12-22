@@ -23,14 +23,11 @@ Sur votre espace FTP, vous aurez donc, à côté de `www` (votre site actuel, qu
 
 ---
 
-## Étape 0 : publier la branche `ovh-deploy` (une seule fois)
+## Étape 0 : la branche `ovh-deploy` (déjà faite)
 
-1. Sur GitHub, fusionnez la branche `claude/php-ovh` dans `main` (pull request → **Merge**).
-2. Onglet **Actions** de `paul-ld/rushly` → **OVH (PHP)** : le travail démarre seul après la fusion
-   (sinon : bouton **Run workflow**). Il dure 3 à 4 minutes.
-3. Quand il est vert ✅, une branche **`ovh-deploy`** apparaît dans le dépôt. C'est elle qu'OVH va récupérer.
-
-> Rien de secret ne part sur GitHub : la branche ne contient que le code. Le dépôt peut rester public.
+La branche **`ovh-deploy`** existe déjà dans `paul-ld/rushly` : c'est elle qu'OVH va récupérer.
+Elle est refaite automatiquement (onglet **Actions**, travail « OVH (PHP) ») à chaque modification de `main`,
+seulement si tous les tests passent. Elle ne contient que le code, aucun secret : le dépôt peut rester public.
 
 ## Étape 1 : créer la base MySQL
 
