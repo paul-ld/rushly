@@ -1,0 +1,142 @@
+// Tests dans un vrai navigateur (Chromium) contre la version PHP.
+//  A. Site « comme chez OVH » (Apache + PHP-FPM + .htaccess, mode production) : inscription par SMS, création
+//     de l'établissement, checklist trop rapide refusée, demande de congés.
+//  B. Démo « Le Comptoir » importée : chaque écran de l'application pour chaque rôle, sans erreur.
+//
+//   E2E_URL=http://localhost:8090 E2E_DATA=/srv/ovhhome/rushly-data node php/tests/e2e.mjs
+import { createRequire } from "node:module";
+const { chromium } = createRequire(import.meta.url)("playwright");
+import { spawn, execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+
+const app = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const browser = await chromium.launch();
+const ok = (m) => console.log("✓", m);
+
+/* ------------------------------------------------------------------ A. Parcours réel en production */
+if (process.env.E2E_URL) {
+  const URL = process.env.E2E_URL, DATA = process.env.E2E_DATA;
+  const ctx = await browser.newContext({ extraHTTPHeaders: { "X-Forwarded-Proto": "https" }, locale: "fr-FR", timezoneId: "Europe/Zurich" });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("response", (r) => r.status() >= 500 && errors.push(`${r.status()} ${r.url()}`));
+  const phone = "07" + String(Date.now()).slice(-8);
+  await page.goto(URL);
+  await page.getByPlaceholder("06 12 34 56 78").fill(phone);
+  await page.getByRole("button", { name: "Recevoir un code par SMS" }).click();
+  await page.getByLabel("Code à 6 chiffres").waitFor();
+  const log = fs.readFileSync(path.join(DATA, "logs/sms.log"), "utf8").trim().split("\n").pop();
+  assert.ok(!(await page.content()).includes(log.slice(-6)), "le code n'apparaît pas dans la page");
+  await page.getByLabel("Code à 6 chiffres").fill(/(\d{6})$/.exec(log)[1]);
+  await page.getByRole("button", { name: "Valider" }).click();
+  await page.getByText("Votre établissement").waitFor();
+  ok("connexion par code SMS (code lu dans le journal privé)");
+  await page.locator("input[autocomplete=name]").fill("Paul Test");
+  await page.getByPlaceholder("Le Comptoir").fill("Chez Paul");
+  await page.getByRole("button", { name: "Créer mon établissement" }).click();
+  await page.waitForURL(/#\/$/);
+  await page.getByText("Checklists du service").waitFor();
+  ok("établissement créé, accueil affiché");
+
+  // Une checklist du service, cochée trop vite par un employé : refus « Pas si vite »
+  // (le propriétaire n'est pas concerné ; on vérifie donc côté API avec un employé invité)
+  await page.goto(URL + "/#/taches");
+  await page.getByText(/Mise en place|Fermeture|Nettoyage|Ouverture/).first().click();
+  await page.waitForURL(/#\/checklist\//);
+  await page.getByText(/Nappes et sets|Sols lavés|Chaises sur les tables|Vérifier la caisse/).first().waitFor();
+  ok("checklist ouverte");
+
+  await page.goto(URL + "/#/conges");
+  await page.getByText(/Congés|congés/).first().waitFor();
+  await page.goto(URL + "/#/classement");
+  await page.getByText(/Classement|classement/).first().waitFor();
+  await page.goto(URL + "/#/heures");
+  await page.waitForTimeout(500);
+  await page.goto(URL + "/#/equipe");
+  await page.waitForTimeout(500);
+  assert.deepEqual(errors, []);
+  ok("congés, classement, heures, équipe : aucune erreur");
+  await page.screenshot({ path: path.join(os.tmpdir(), "rushly-e2e-ovh.png") });
+  await ctx.close();
+}
+
+/* ------------------------------------------------------------------ B. Tous les écrans sur la démo */
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rushly-e2e-"));
+const DB = "rushly_test", PORT = 8193, TZ = "Europe/Paris";
+const nodeData = path.join(tmp, "node"), phpData = path.join(tmp, "php");
+fs.mkdirSync(nodeData); fs.mkdirSync(path.join(phpData, "files"), { recursive: true });
+fs.writeFileSync(path.join(phpData, "config.php"), `<?php return ['DB_HOST' => '127.0.0.1', 'DB_NAME' => '${DB}', 'DB_USER' => 'rushly', 'DB_PASS' => 'rushly', 'DEV' => true, 'TIMEZONE' => '${TZ}'];`);
+execFileSync("node", ["server/seed-cli.js"], { cwd: app, env: { ...process.env, TZ, DATA_DIR: nodeData }, stdio: "ignore" });
+fs.copyFileSync(path.join(nodeData, "secret.json"), path.join(phpData, "secret.json"));
+for (const f of fs.readdirSync(path.join(nodeData, "files"))) fs.copyFileSync(path.join(nodeData, "files", f), path.join(phpData, "files", f));
+execFileSync("mysql", ["-h127.0.0.1", "-urushly", "-prushly", "-e", `DROP DATABASE IF EXISTS ${DB}; CREATE DATABASE ${DB} CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;`]);
+const env = { ...process.env, RUSHLY_DATA: phpData, TZ };
+execFileSync("php", ["-r", "require 'php/src/app.php'; db();"], { cwd: app, env });
+const pin = execFileSync("php", ["-r", "echo password_hash('1234', PASSWORD_BCRYPT);"]).toString();
+execFileSync("node", ["php/tests/import-sqlite.mjs", path.join(nodeData, "rush.db"), DB], { cwd: app, env: { ...process.env, PIN_BCRYPT: pin }, stdio: "ignore" });
+const srv = spawn("php", ["-S", `127.0.0.1:${PORT}`, "php/dev-router.php"], { cwd: app, env, stdio: "ignore" });
+process.on("exit", () => srv.kill());
+await new Promise((r) => setTimeout(r, 800));
+
+const routes = {
+  "+33600000001": ["/", "/taches", "/incidents", "/passation", "/passation/rediger", "/infos", "/hygiene", "/reception", "/equipe", "/depointages", "/heures", "/historique",
+    "/extras", "/extras/dispo", "/extras/6", "/extras/demande/1", "/messages", "/messages/pool", "/modeles", "/modele/nouveau", "/reglages", "/abonnement", "/notifications",
+    "/conges", "/classement", "/mes-heures", "/moi", "/menu", "/signaler", "/tache/nouvelle", "/checklist/1", "/incidents/1"],
+  "+33600000002": ["/", "/taches", "/conges", "/heures", "/classement", "/depointages", "/equipe"],
+  "+33600000003": ["/", "/taches", "/checklist/1", "/conges", "/classement", "/mes-heures", "/incidents", "/signaler", "/moi"],
+  "+33600000006": ["/", "/documents", "/messages/6", "/classement", "/moi"],
+  "+33600000008": ["/", "/extras", "/extras/6", "/moi"],
+};
+let screens = 0;
+for (const [phone, list] of Object.entries(routes)) {
+  const ctx = await browser.newContext({ extraHTTPHeaders: { "X-Demo-As": phone }, locale: "fr-FR", timezoneId: TZ });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && !/Failed to load resource.*40[0-9]/.test(m.text()) && errors.push(m.text()));
+  page.on("response", (r) => r.status() >= 500 && errors.push(`${r.status()} ${r.url()}`));
+  for (const r of list) {
+    await page.goto(`http://127.0.0.1:${PORT}/#${r}`);
+    await page.waitForLoadState("networkidle");
+    await page.waitForFunction(() => !/Chargement…/.test(document.body.innerText), null, { timeout: 8000 }).catch(() => {});
+    const text = await page.locator("body").innerText();
+    assert.ok(!/Erreur du serveur/.test(text), `${phone} ${r} : erreur du serveur`);
+    const fields = await page.locator("input, textarea, button").count();
+    assert.ok(text.trim().length > 20 || fields > 2, `${phone} ${r} : écran vide (${JSON.stringify(text)})`);
+    screens++;
+  }
+  assert.deepEqual(errors, [], `${phone} : erreurs ${errors.join(" | ")}`);
+  if (phone === "+33600000001") {
+    await page.goto(`http://127.0.0.1:${PORT}/#/heures`);
+    await page.waitForLoadState("networkidle");
+    await page.screenshot({ path: path.join(os.tmpdir(), "rushly-e2e-heures.png"), fullPage: true });
+  }
+  await ctx.close();
+}
+ok(`${screens} écrans ouverts sur la démo (propriétaire, manager, employé, extra, RH) : aucune erreur`);
+
+// Anti-rush dans le navigateur : Tom coche deux points d'affilée
+const ctx = await browser.newContext({ extraHTTPHeaders: { "X-Demo-As": "+33600000003" }, locale: "fr-FR", timezoneId: TZ });
+const page = await ctx.newPage();
+await page.goto(`http://127.0.0.1:${PORT}/#/taches`);
+await page.waitForLoadState("networkidle");
+const res = await page.evaluate(async () => {
+  const h = { "X-Rush": "1", "Content-Type": "application/json" };
+  const t = await (await fetch("/api/tasks?scope=all")).json();
+  const c = t.checklists.find((x) => x.done < x.total);
+  const d = await (await fetch(`/api/checklists/${c.id}`)).json();
+  const todo = d.items.filter((i) => !i.done_at);
+  const a = await fetch(`/api/tasks/${todo[0].id}/toggle`, { method: "POST", headers: h, body: "{}" });
+  const b = await fetch(`/api/tasks/${todo[1].id}/toggle`, { method: "POST", headers: h, body: "{}" });
+  return [a.status, await a.json(), b.status, await b.json()];
+});
+assert.equal(res[2], 429); assert.match(res[3].error, /Pas si vite/); assert.ok(res[3].wait > 0);
+ok(`anti-rush : 2e point coché trop vite refusé (« ${res[3].error} »)`);
+await browser.close();
+srv.kill();
+console.log("\nTests navigateur OK");

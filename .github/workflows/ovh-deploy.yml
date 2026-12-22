@@ -1,0 +1,78 @@
+# Rushly : teste la version PHP puis prépare la branche « ovh-deploy », que l'hébergement OVH récupère.
+# La branche ne contient que les fichiers à mettre en ligne, sans aucun secret.
+name: OVH (PHP)
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/ovh-deploy.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ovh-deploy
+  cancel-in-progress: false
+
+jobs:
+  test-et-publier:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: pdo_mysql, openssl, curl, mbstring, zlib, phar
+          coverage: none
+      - run: npm ci
+      - name: Utilisateur MySQL de test
+        run: |
+          sudo apt-get install -y -q mariadb-client >/dev/null
+          mysql -h127.0.0.1 -uroot -proot -e "CREATE USER 'rushly'@'%' IDENTIFIED BY 'rushly'; GRANT ALL ON *.* TO 'rushly'@'%';"
+      - name: Tests Node (fonctions)
+        run: npm test
+      - name: Tests PHP (production, push web)
+        run: node php/tests/php.test.mjs && node php/tests/push.test.mjs
+      - name: Comparaison des API Node et PHP
+        run: node php/tests/compare.mjs
+      - name: Préparer le dossier à mettre en ligne
+        run: bash php/build-ovh.sh "$RUNNER_TEMP/site"
+      - name: Publier la branche ovh-deploy
+        working-directory: ${{ runner.temp }}
+        env:
+          REPO: https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # On garde l'historique de la branche : OVH la récupère par simple « git pull »
+          if git clone --quiet --depth 1 --branch ovh-deploy "$REPO" deploy 2>/dev/null; then :; else
+            git init --quiet -b ovh-deploy deploy && git -C deploy remote add origin "$REPO"; fi
+          find deploy -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a site/. deploy/
+          cd deploy
+          git add -A
+          if git diff --cached --quiet; then echo "Rien de nouveau"; exit 0; fi
+          git commit --quiet -m "Mise en ligne de ${GITHUB_SHA::7}"
+          git push --quiet origin ovh-deploy
+      - name: Archive pour un envoi par SFTP
+        uses: actions/upload-artifact@v4
+        with:
+          name: rushly-ovh
+          path: ${{ runner.temp }}/site
+          include-hidden-files: true
