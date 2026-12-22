@@ -18,6 +18,7 @@ $add('Réponse envoyée avant les tâches de fond (PHP-FPM)', function_exists('f
 $add('HTTPS actif', ($_SERVER['HTTPS'] ?? '') === 'on' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
 
 require $root . '/src/core.php';
+@date_default_timezone_set(config('TIMEZONE', 'Europe/Zurich'));
 $dir = data_dir();
 $add('Dossier de données trouvé', is_dir($dir), 'rushly-data, à côté du dossier du site');
 $add('Dossier de données hors du dossier web', !str_starts_with((realpath($dir) ?: $dir) . '/', realpath(__DIR__) . '/'));
