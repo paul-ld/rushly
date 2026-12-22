@@ -44,6 +44,9 @@ jobs:
       - name: Utilisateur MySQL de test
         run: |
           sudo apt-get install -y -q mariadb-client >/dev/null
+          # Les clients MariaDB récents exigent SSL par défaut ; la base de test n'en a pas
+          printf '[client-mariadb]\nskip-ssl\n' > ~/.my.cnf
+          mysql --version
           mysql -h127.0.0.1 -uroot -proot -e "CREATE USER 'rushly'@'%' IDENTIFIED BY 'rushly'; GRANT ALL ON *.* TO 'rushly'@'%';"
       - name: Tests Node (fonctions)
         run: npm test
@@ -54,6 +57,7 @@ jobs:
       - name: Préparer le dossier à mettre en ligne
         run: bash php/build-ovh.sh "$RUNNER_TEMP/site"
       - name: Publier la branche ovh-deploy
+        if: github.ref == 'refs/heads/main'
         working-directory: ${{ runner.temp }}
         env:
           REPO: https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
