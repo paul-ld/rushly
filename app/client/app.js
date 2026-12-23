@@ -3708,7 +3708,7 @@ function Ao() {
   </div>`;
   return _`
     <${q} backTo=${e.plan ? "/menu" : void 0} title="Abonnement" sub=${u} />
-    ${!e.plan && _`<div class="note" style="margin-bottom:12px">${o ? "L'essai ou l'abonnement est termin\xE9 : choisissez une offre pour continuer. Vos donn\xE9es sont conserv\xE9es." : "L'abonnement de l'\xE9tablissement est termin\xE9. Pr\xE9venez le propri\xE9taire."}</div>`}
+    ${!e.plan && _`<div class="note" style="margin-bottom:12px">${o ? "L'essai ou l'abonnement est termin\xE9 : choisissez une offre pour continuer. Vos donn\xE9es sont conserv\xE9es." : "L'abonnement de l'\xE9tablissement est termin\xE9. Pr\xE9venez le g\xE9rant."}</div>`}
     ${
       !c &&
       _`<${Lt} value=${s} onChange=${r} options=${[
