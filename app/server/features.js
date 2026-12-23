@@ -316,8 +316,8 @@ export function routesFeatures(app) {
     const team = req.query.scope === "team" && MANAGERS.includes(me.role);
     const since = localDate(Date.now() - 90 * DAY);
     const rows = team
-      ? all("SELECT * FROM leaves WHERE est_id = ? AND (status = 'pending' OR end_date >= ?) ORDER BY start_date", req.est.id, since)
-      : all("SELECT * FROM leaves WHERE est_id = ? AND member_id = ? ORDER BY start_date DESC LIMIT 50", req.est.id, me.id);
+      ? all("SELECT * FROM leaves WHERE est_id = ? AND (status = 'pending' OR end_date >= ?) ORDER BY start_date, id", req.est.id, since)
+      : all("SELECT * FROM leaves WHERE est_id = ? AND member_id = ? ORDER BY start_date DESC, id DESC LIMIT 50", req.est.id, me.id);
     const taken = all(
       "SELECT * FROM leaves WHERE est_id = ? AND member_id = ? AND status = 'approved' AND type = 'conges' AND start_date LIKE ? AND start_date <= ?",
       req.est.id, me.id, `${new Date().getFullYear()}-%`, localDate(),

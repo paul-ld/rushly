@@ -100,6 +100,41 @@ function previousServiceKey(array $est, string $key): ?string {
   return null;
 }
 
+/* ------------------------------------------------------------ Service d'un extra
+   Son écran de service (le même que celui d'un employé) s'ouvre 1 h avant le début de sa mission confirmée et se
+   ferme 1 h après la fin. Il peut ensuite le rallonger, 1 h à la fois. Un extra pointé sans mission dans Rushly
+   voit aussi l'écran, tant qu'il n'a pas pointé son départ. */
+const SHIFT_MARGIN = 3600000;
+const EXTEND_STEP = 3600000;
+const EXTEND_LIMIT = 3 * 3600000;    // le bouton « Rallonger » reste proposé 3 h après la fermeture
+const PUNCH_ONLY_MAX = 16 * 3600000; // un départ oublié n'ouvre pas l'écran pour toujours
+function shiftOf(?array $est, ?array $m, ?int $t = null): ?array {
+  if (!$est || ($m['role'] ?? null) !== 'extra') return null;
+  $t ??= now(); $active = null; $ended = null;
+  $in = get("SELECT in_at FROM punches WHERE member_id = ? AND status = 'open'", $m['id'])['in_at'] ?? null;
+  foreach (all("SELECT q.id, q.date, q.start, q.end, q.post, r.extended_until FROM dispo_responses r JOIN dispo_requests q ON q.id = r.request_id
+      WHERE r.member_id = ? AND q.est_id = ? AND r.status = 'confirmed' AND q.status != 'annulée' AND q.date BETWEEN ? AND ? ORDER BY q.date, q.start",
+      $m['id'], $est['id'], localDate($t - 2 * DAY), localDate($t + DAY)) as $q) {
+    $start = at($q['date'], $q['start']); $end = at($q['date'], $q['end']);
+    if ($end <= $start) $end += DAY;
+    $until = max($end + SHIFT_MARGIN, $q['extended_until'] ?? 0);
+    $s = ['request_id' => $q['id'], 'post' => $q['post'], 'start' => $start, 'end' => $end, 'until' => $until, 'extended' => !!$q['extended_until']];
+    if ($t >= $start - SHIFT_MARGIN && $t < $until) $active ??= $s;
+    elseif ($t >= $until && ($t < $until + EXTEND_LIMIT || ($in && $in >= $start - SHIFT_MARGIN && $in < $until))) $ended = $s;
+  }
+  if ($active) return ['state' => 'active'] + $active;
+  if ($ended) return ['state' => 'ended'] + $ended;
+  if ($in && $t - $in < PUNCH_ONLY_MAX) return ['state' => 'active', 'request_id' => null, 'post' => '', 'start' => $in, 'end' => null, 'until' => null, 'extended' => false];
+  return null;
+}
+/** Le service affiché : pour un extra, toujours celui de sa mission, même s'il arrive en avance ou finit tard */
+function serviceFor(Req $req): array {
+  $s = $req->shift;
+  if (($s['state'] ?? null) !== 'active' || !$s['end']) return currentService($req->est);
+  $svc = currentService($req->est, min(max(now(), $s['start']), $s['end']));
+  return $svc['start'] >= $s['end'] && $svc['prev'] ? currentService($req->est, $svc['prev']['end']) : $svc;
+}
+
 /* ------------------------------------------------------------ Équipe */
 function managersOf(int $est): array { return pluck(all("SELECT id FROM members WHERE est_id = ? AND active = 1 AND role IN ('owner','manager')", $est), 'id'); }
 function postsOf(array $m): array { return array_values(array_filter(array_map('trim', explode(',', s($m['post'] ?? ''))), fn($x) => $x !== '')); }
@@ -226,6 +261,10 @@ function authenticate(Req $req, Res $res): bool {
     $a = $actor ? get("SELECT * FROM sessions WHERE token = ? AND kind = 'actor' AND est_id = ? AND expires > ?", $actor, $s['est_id'], now()) : null;
     if ($a) $req->member = get('SELECT m.*, u.name, u.phone FROM members m JOIN users u ON u.id = m.user_id WHERE m.id = ? AND m.active = 1', $a['member_id']);
   }
+  $req->shift = shiftOf($req->est, $req->member);
+  // Pendant la mission, « mes tâches » comprend le poste de la mission en plus de ses postes habituels
+  if (($req->shift['state'] ?? null) === 'active' && $req->shift['post'])
+    $req->member['post'] = implode(',', array_unique([zoneOf($req->shift['post']), ...postsOf($req->member)]));
   return true;
 }
 function effectivePlan(?array $est): ?string {

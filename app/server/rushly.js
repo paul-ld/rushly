@@ -86,9 +86,13 @@ CREATE TABLE IF NOT EXISTS files (id INTEGER PRIMARY KEY, est_id INTEGER, owner_
 CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY, member_id INTEGER, title TEXT, body TEXT, url TEXT, at INTEGER, read INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, member_id INTEGER, keys TEXT);
 `);
-try {
-  kt.exec("ALTER TABLE establishments ADD COLUMN wifi_ip TEXT");
-} catch {}
+for (const sql of [
+  "ALTER TABLE establishments ADD COLUMN wifi_ip TEXT",
+  "ALTER TABLE dispo_responses ADD COLUMN extended_until INTEGER",
+])
+  try {
+    kt.exec(sql);
+  } catch {}
 ((el = new Map()),
   (Ss = (t) => {
     let e = el.get(t);
@@ -450,6 +454,47 @@ function jE(t) {
       }
     : null;
 }
+/* Service d'un extra. Son écran de service (le même que celui d'un employé) s'ouvre 1 h avant le début de sa
+   mission confirmée et se ferme 1 h après la fin. Il peut ensuite le rallonger, 1 h à la fois. Un extra pointé
+   sans mission dans Rushly voit aussi l'écran, tant qu'il n'a pas pointé son départ. */
+const SHIFT_MARGIN = 36e5,
+  EXTEND_STEP = 36e5,
+  EXTEND_LIMIT = 3 * 36e5, // le bouton « Rallonger » reste proposé 3 h après la fermeture
+  PUNCH_ONLY_MAX = 16 * 36e5; // un départ oublié n'ouvre pas l'écran pour toujours
+function shiftOf(est, member, t = Date.now()) {
+  if (!est || member?.role !== "extra") return null;
+  const punch = O("SELECT in_at FROM punches WHERE member_id = ? AND status = 'open'", member.id);
+  let active = null,
+    ended = null;
+  for (const q of M(
+    `SELECT q.id, q.date, q.start, q.end, q.post, r.extended_until FROM dispo_responses r JOIN dispo_requests q ON q.id = r.request_id
+     WHERE r.member_id = ? AND q.est_id = ? AND r.status = 'confirmed' AND q.status != 'annulée' AND q.date BETWEEN ? AND ? ORDER BY q.date, q.start`,
+    member.id, est.id, fe(t - 2 * 864e5), fe(t + 864e5),
+  )) {
+    const start = oi(q.date, q.start);
+    let end = oi(q.date, q.end);
+    if (end <= start) end += 864e5;
+    const until = Math.max(end + SHIFT_MARGIN, q.extended_until || 0);
+    const s = { request_id: q.id, post: q.post, start, end, until, extended: !!q.extended_until };
+    if (t >= start - SHIFT_MARGIN && t < until) active ??= s;
+    else if (t >= until && (t < until + EXTEND_LIMIT || (punch && punch.in_at >= start - SHIFT_MARGIN && punch.in_at < until))) ended = s;
+  }
+  if (active) return { state: "active", ...active };
+  if (ended) return { state: "ended", ...ended };
+  if (punch && t - punch.in_at < PUNCH_ONLY_MAX)
+    return { state: "active", request_id: null, post: "", start: punch.in_at, end: null, until: null, extended: false };
+  return null;
+}
+// Le service affiché : pour un extra, toujours celui de sa mission, même s'il arrive en avance ou finit tard.
+function serviceFor(req) {
+  const s = req.shift;
+  if (s?.state !== "active" || !s.end) return Fe(req.est);
+  const svc = Fe(req.est, Math.min(Math.max(Date.now(), s.start), s.end));
+  return svc.start >= s.end && svc.prev ? Fe(req.est, svc.prev.end) : svc;
+}
+function needShift(req, member) {
+  io(req, member) || w(403, "Cet écran s'ouvre 1 h avant votre service");
+}
 function YE(t, e, n) {
   if (t.method !== "GET" && t.path !== "/stripe/webhook" && t.get("X-Rush") !== "1")
     return e.status(403).json({
@@ -483,6 +528,11 @@ function YE(t, e, n) {
         o.member_id,
       ));
   }
+  t.shift = shiftOf(t.est, t.member);
+  // Pendant la mission, « mes tâches » comprend le poste de la mission en plus de ses postes habituels
+  t.shift?.state === "active" &&
+    t.shift.post &&
+    (t.member = { ...t.member, post: [...new Set([ro(t.shift.post), ...xn(t.member)])].join(",") });
   n();
 }
 function Rt(t) {
@@ -680,7 +730,8 @@ function fc(t) {
             has_geo: s.lat != null,
           }
         : null,
-      service: s ? Fe(s) : null,
+      service: s ? serviceFor(n) : null,
+      shift: n.shift || null,
       memberships: r,
       unread: o ? O("SELECT COUNT(*) n FROM notifications WHERE member_id = ? AND read = 0", o.id).n : 0,
       vapid: er,
@@ -1257,7 +1308,7 @@ function gi(t, e) {
   });
 }
 function io(t, e) {
-  return e.role !== "extra" ? !0 : !!O("SELECT 1 FROM punches WHERE member_id = ? AND status = 'open'", e.id);
+  return e.role !== "extra" || t.shift?.state === "active";
 }
 function so(t, e, n) {
   return M(
@@ -1355,7 +1406,8 @@ function Ic(t) {
   (t.get("/api/home", (i, s) => {
     let r = F(i),
       o = i.est,
-      c = Fe(o);
+      c = serviceFor(i);
+    needShift(i, r);
     gi(o, c.key);
     let l = Date.now(),
       p = V.includes(r.role),
@@ -1385,7 +1437,7 @@ function Ic(t) {
       ).n,
       incidents: T.slice(0, 3),
       incidents_total: T.length,
-      late: io(i, r) ? f : [],
+      late: f,
       checklists: so(o, c.key, (h) => p || xn(r).includes(ro(h.zone))),
       handover: hc(o, r),
       infos: Tc(o),
@@ -1409,7 +1461,7 @@ function Ic(t) {
     t.get("/api/tasks", (i, s) => {
       let r = F(i),
         o = i.est,
-        c = Fe(o);
+        c = serviceFor(i);
       if ((gi(o, c.key), !io(i, r)))
         return s.json({
           service: c,
@@ -1445,9 +1497,10 @@ function Ic(t) {
     }),
     t.get("/api/checklists/:id", (i, s) => {
       let me = F(i);
+      needShift(i, me);
       let r = O("SELECT * FROM checklists WHERE id = ? AND est_id = ?", Number(i.params.id), i.est.id);
       r || w(404, "Checklist introuvable");
-      io(i, me) && H.markChecklistOpen(r.id, me);
+      H.markChecklistOpen(r.id, me);
       let o = $e(i.est.id);
       s.json({
         ...r,
@@ -1504,7 +1557,7 @@ function Ic(t) {
     }),
     t.post("/api/tasks/:id/toggle", (i, s) => {
       let r = F(i);
-      io(i, r) || w(403, "Pointez votre arriv\xE9e pour voir les t\xE2ches");
+      io(i, r) || w(403, "Les t\xE2ches s'ouvrent 1 h avant votre service");
       let o = O("SELECT * FROM tasks WHERE id = ? AND est_id = ?", Number(i.params.id), i.est.id);
       if ((o || w(404, "T\xE2che introuvable"), o.done_at))
         (o.done_by !== r.id &&
@@ -1662,7 +1715,7 @@ function Ic(t) {
       });
     }),
     t.get("/api/incidents", (i, s) => {
-      F(i);
+      needShift(i, F(i));
       let r = $e(i.est.id),
         o = (c) => ({
           ...c,
@@ -1715,7 +1768,7 @@ function Ic(t) {
         .trim()
         .slice(0, 120);
       c || w(400, "Titre obligatoire");
-      let l = Fe(i.est),
+      let l = serviceFor(i),
         p = o.photo
           ? yt({
               estId: i.est.id,
@@ -1777,8 +1830,9 @@ function Ic(t) {
         }));
     }),
     t.post("/api/incidents/:id/resolve", (i, s) => {
-      let r = F(i, Zs),
-        o = O("SELECT * FROM incidents WHERE id = ? AND est_id = ?", Number(i.params.id), i.est.id);
+      let r = F(i, [...Zs, "extra"]);
+      needShift(i, r);
+      let o = O("SELECT * FROM incidents WHERE id = ? AND est_id = ?", Number(i.params.id), i.est.id);
       o || w(404, "Incident introuvable");
       let c = String(i.body.resolution || "")
         .trim()
@@ -1863,6 +1917,7 @@ function Ic(t) {
     }),
     t.get("/api/handover/latest", (i, s) => {
       let r = F(i);
+      needShift(i, r);
       s.json(hc(i.est, r));
     }),
     t.post("/api/handover/:id/read", (i, s) => {
@@ -2052,11 +2107,14 @@ function uf(t, e) {
 }
 function Cc(t) {
   (t.get("/api/hygiene", (l, p) => {
-    F(l, [], {
-      pro: !0,
-    });
+    needShift(
+      l,
+      F(l, [], {
+        pro: !0,
+      }),
+    );
     let u = l.est,
-      f = Fe(u),
+      f = serviceFor(l),
       T = $e(u.id),
       h = M("SELECT * FROM equipment WHERE est_id = ? AND active = 1 ORDER BY id", u.id).map((b) => {
         let g = O(
@@ -2135,7 +2193,7 @@ function Cc(t) {
         ),
         T = Number(l.body.value);
       (!f || !Number.isFinite(T) || T < -60 || T > 60) && w(400, "Relev\xE9 invalide");
-      let h = Fe(l.est),
+      let h = serviceFor(l),
         b = T < f.min || T > f.max,
         g = null;
       (b &&
@@ -2759,8 +2817,31 @@ function Cc(t) {
         ),
         docs: h,
         block_incomplete: Ne(l.est).block_incomplete,
-        on_shift: !!O("SELECT 1 FROM punches WHERE member_id = ? AND status = 'open'", u.id),
+        on_shift: l.shift?.state === "active",
+        punched: !!O("SELECT 1 FROM punches WHERE member_id = ? AND status = 'open'", u.id),
       });
+    }),
+    // « Je n'ai pas fini mon service » : rouvre (ou garde ouvert) l'écran de service 1 h de plus
+    t.post("/api/extra/extend", (l, p) => {
+      let u = F(l, ["extra"], {
+          pro: !0,
+        }),
+        f = l.shift;
+      f?.request_id || w(400, "Aucun service \xE0 rallonger");
+      let T = Date.now();
+      T < f.end && w(400, "Votre service n'est pas encore termin\xE9");
+      f.until - T > EXTEND_STEP && w(400, `Votre \xE9cran est d\xE9j\xE0 ouvert jusqu'\xE0 ${Ye(f.until)}`);
+      let h = Math.max(T, f.until) + EXTEND_STEP;
+      (C("UPDATE dispo_responses SET extended_until = ? WHERE request_id = ? AND member_id = ?", h, f.request_id, u.id),
+        be(it(l.est.id), {
+          title: "Un extra prolonge son service",
+          body: `${u.name} \xB7 fin pr\xE9vue ${Ye(f.end)} \xB7 \xE9cran ouvert jusqu'\xE0 ${Ye(h)}`,
+          url: `/#/extras/demande/${f.request_id}`,
+        }),
+        p.json({
+          ok: !0,
+          until: h,
+        }));
     }),
     t.post("/api/dispo/:id/answer", (l, p) => {
       let u = F(l, ["extra"], {
@@ -3250,6 +3331,7 @@ export {
   oi as at,
   Rs as checkPin,
   Fe as currentService,
+  shiftOf,
   On as deleteFile,
   w as fail,
   nr as hashPin,

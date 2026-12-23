@@ -1211,6 +1211,33 @@ async function xr(t, e, n) {
   );
   r && (pointsToast(r), e());
 }
+// L'écran de service de l'extra : 1 h avant → 1 h après sa mission, puis « Rallonger » (voir shiftOf côté serveur)
+const inShift = (me) => me.member?.role === "extra" && me.shift?.state === "active";
+function ExtendButton({ brand }) {
+  let [busy, run] = te();
+  return _`<button class="btn ${brand ? "brand" : ""} block big" disabled=${busy} onClick=${async () => {
+    let r = await run(() => W("/extra/extend"));
+    r && (await ot(), he("/"), me(`Service rallongé : écran ouvert jusqu'à ${z(r.until)}`));
+  }}><${N} n="clock" />Je n'ai pas fini · Rallonger d'1 h</button>`;
+}
+// Dernière heure avant la fermeture : on prévient, pour ne pas être coupé en plein travail
+function ShiftBanner() {
+  let s = X.me.shift,
+    t = Date.now();
+  if (!inShift(X.me) || !s.end || t < s.end || s.until - t > (s.extended ? 18e5 : 36e5)) return null;
+  return _`<div class="card amberbg"><div class="t">Votre service devait finir à ${z(s.end)}</div>
+    <div class="s" style="margin:2px 0 12px">Cet écran se ferme à ${z(s.until)}.</div><${ExtendButton} /></div>`;
+}
+function ShiftClosed({ punched }) {
+  let s = X.me.shift;
+  if (s?.state !== "ended") return null;
+  return _`<div class="card" style="border:2px solid var(--brand)"><div class="kicker">${s.post} · ${z(s.start)} – ${z(s.end)}</div>
+    <h3 style="margin:4px 0">Votre service est terminé</h3>
+    <div class="s" style="margin-bottom:14px">L'écran de service s'est fermé à ${z(s.until)}. ${punched ? "Vous êtes toujours pointé(e) : pensez à pointer votre départ." : "Merci et bon repos !"}</div>
+    <${ExtendButton} brand />
+    ${punched && _`<a class="btn dark block" style="margin-top:10px" href="#/moi">Pointer mon départ</a>`}
+    <div class="s" style="margin-top:10px">Le manager est prévenu si vous rallongez.</div></div>`;
+}
 function Mr() {
   let t = X.me,
     {
@@ -1250,6 +1277,8 @@ function Mr() {
       _`<a class="card dark" href="#/depointages" style="display:flex;gap:12px;align-items:center;text-decoration:none">
       <${N} n="clock" /><b style="flex:1">${e.pending_punches} dépointage${e.pending_punches > 1 ? "s" : ""} à valider</b><${N} n="chev" /></a>`
     }
+
+    <${ShiftBanner} />
 
     <${HomeExtras} data=${e} />
 
@@ -1350,7 +1379,7 @@ function gd() {
     ${
       i
         ? i.hidden
-          ? _`<div class="card empty">Pointez votre arrivée pour voir les tâches du jour.</div>`
+          ? _`<div class="card empty">Les tâches s'affichent 1 h avant votre service.</div>`
           : _`
       ${
         e !== "done" &&
@@ -1841,7 +1870,7 @@ function Nd({ id: t }) {
       ${n.events.map((T) => _`<div style="display:flex;gap:14px;margin:6px 0"><b style="width:46px;flex:none">${z(T.at)}</b><span>${T.text}</span></div>`)}</div>
     ${
       p &&
-      e.member.role !== "extra" &&
+      (e.member.role !== "extra" || inShift(e)) &&
       _`<div class="card"><div class="sec" style="margin-top:0">Note de résolution</div>
       <${et} value=${r} onChange=${o} options=${$f} />
       <textarea class="input" style="margin-top:12px" placeholder="Ce qui a été fait…" value=${r} onInput=${(T) => o(T.target.value)} /></div>
@@ -3056,13 +3085,13 @@ function $o() {
     },
     o = t.block_incomplete && !t.docs.complete;
   return _`
-    <${q} title="Demandes" kicker=${t.est.name} right=${_`<a class="iconbtn" href=${`#/messages/${X.me.member.id}`} aria-label="Écrire au manager"><${N} n="msg" /></a>`} />
+    <${q} title="Demandes" backTo=${inShift(X.me) ? "/moi" : void 0} kicker=${t.est.name} right=${_`<a class="iconbtn" href=${`#/messages/${X.me.member.id}`} aria-label="Écrire au manager"><${N} n="msg" /></a>`} />
+    <${ShiftClosed} punched=${t.punched} />
     ${
       !t.docs.complete &&
       _`<a class="card amberbg" href="#/documents" style="display:flex;gap:12px;align-items:center;text-decoration:none">
       <${N} n="file" /><div class="grow"><b>Dossier incomplet · ${t.docs.count}/${t.docs.total}</b><div class="s">${o ? "Compl\xE9tez-le pour pouvoir accepter des missions" : `Manquant : ${t.docs.missing.join(", ")}`}</div></div><${N} n="chev" /></a>`
     }
-    ${t.on_shift && _`<a class="card dark" href="#/taches" style="display:flex;gap:12px;align-items:center;text-decoration:none"><${N} n="tasks" /><b style="flex:1">Vous êtes en service : voir les tâches</b><${N} n="chev" /></a>`}
     ${
       t.requests.length
         ? t.requests.map(
@@ -3412,6 +3441,14 @@ function qd() {
   return _`
     <${q} title=${t.member.role === "extra" ? "Profil" : "Mon profil"} backTo=${Ke(t) ? "/menu" : void 0} sub=${`${ht[t.member.role]} \xB7 ${t.est.name}`} />
     ${t.member.role !== "hr" && _`<${Cf} />`}
+    ${
+      inShift(t) &&
+      _`<div class="card flush">
+      <a class="row" href="#/demandes"><${N} n="bell" /><div class="grow t">Demandes de mission</div><${N} n="chev" /></a>
+      <a class="row" href="#/missions"><${N} n="calendar" /><div class="grow t">Mes missions</div><${N} n="chev" /></a>
+      <a class="row" href="#/documents"><${N} n="file" /><div class="grow t">Mes documents</div><${N} n="chev" /></a>
+    </div>`
+    }
     ${
       t.member.role !== "hr" &&
       _`<div class="card flush">
@@ -3800,6 +3837,16 @@ function kf() {
         }),
       );
     }, [e?.token]),
+    // Extra : l'écran de service s'ouvre et se ferme tout seul, sans recharger la page
+    ge(() => {
+      if (t?.tablet || t?.member?.role !== "extra") return;
+      let f = () => document.hidden || ot().catch(() => {}),
+        T = setInterval(f, 3e4);
+      document.addEventListener("visibilitychange", f);
+      return () => {
+        (clearInterval(T), document.removeEventListener("visibilitychange", f));
+      };
+    }, [t?.tablet, t?.member?.role]),
     ge(() => {
       _t({
         onSignalDone: t?.tablet
@@ -3823,13 +3870,15 @@ function kf() {
   let i = wr("/rejoindre/:token", n);
   if (i) return _`<${Lo} invite=${i.token} /><${hn} />`;
   if (!t.est || !t.member || n === "/creer") return _`<${No} /><${hn} />`;
-  let s = t.member.role;
+  // Un extra en service a l'application d'un employé ; hors service, ses demandes, missions et documents
+  let s = inShift(t) ? "employee" : t.member.role;
   if (!t.est.plan && !["/moi", "/abonnement"].includes(n.split("?")[0]))
     return _`<div class="app"><${Ao} /></div><${hn} />`;
   let r = (nu[s === "owner" ? "manager" : s] || nu.employee)(Gn(t)),
     [o, c] = n === "/" ? [iu[s], {}] : su(n);
-  o || ((o = iu[s]), (c = {}));
-  let l = n.split("?")[0],
+  let closed = s === "extra" && SERVICE_SCREENS.some((f) => n.startsWith(f)); // écran de service refermé : retour à l'accueil
+  (!o || closed) && ((o = iu[s]), (c = {}));
+  let l = closed ? "/" : n.split("?")[0],
     p = r.some((f) => f.to === l),
     u = ["owner", "manager", "employee"].includes(s);
   return _`
@@ -3841,6 +3890,7 @@ function kf() {
     <${hn} />`;
 }
 var nu, iu, ru, xf;
+const SERVICE_SCREENS = ["/taches", "/checklist/", "/incidents", "/passation", "/infos", "/hygiene", "/reception"];
 // ---- ou
 ((nu = {
   manager: (t) => [

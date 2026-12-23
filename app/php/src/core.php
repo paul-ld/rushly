@@ -50,13 +50,19 @@ function db(): PDO {
   return $pdo;
 }
 function migrate(PDO $pdo): void {
-  $version = 1;
+  $version = 2;
   try {
     $v = (int) $pdo->query("SELECT v FROM kv WHERE k = 'schema'")->fetchColumn();
     if ($v >= $version) return;
   } catch (PDOException) {}
   foreach (array_filter(array_map('trim', explode(";\n", preg_replace('/^--.*$/m', '', file_get_contents(__DIR__ . '/schema.sql'))))) as $sql)
     $pdo->exec($sql . ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin');
+  // Colonnes ajoutées depuis : une base déjà en ligne n'est pas recréée, on la complète
+  foreach (['dispo_responses' => ['extended_until' => 'BIGINT']] as $table => $cols)
+    foreach ($cols as $col => $type)
+      if (!$pdo->query("SHOW COLUMNS FROM `$table` LIKE '$col'")->fetch())
+        try { $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$col` $type"); }
+        catch (PDOException $e) { if (($e->errorInfo[1] ?? 0) !== 1060) throw $e; } // 1060 : déjà ajoutée par une requête simultanée
   $pdo->prepare("REPLACE INTO kv (k, v) VALUES ('schema', ?)")->execute([$version]);
 }
 function q(string $sql, array $p): PDOStatement {
@@ -95,7 +101,7 @@ final class Req {
   public string $method; public string $path; public array $query; public array $body; public array $params = [];
   public array $headers; public string $ip; public string $rawBody = '';
   public ?array $est = null; public ?array $user = null; public ?array $member = null; public ?array $session = null;
-  public ?string $sid = null; public bool $tablet = false;
+  public ?string $sid = null; public bool $tablet = false; public ?array $shift = null;
   public function get(string $h): ?string { return $this->headers[strtolower($h)] ?? null; }
 }
 final class Res {

@@ -90,6 +90,7 @@ const routes = {
   "+33600000002": ["/", "/taches", "/conges", "/heures", "/classement", "/depointages", "/equipe"],
   "+33600000003": ["/", "/taches", "/checklist/1", "/conges", "/classement", "/mes-heures", "/incidents", "/signaler", "/moi"],
   "+33600000006": ["/", "/documents", "/messages/6", "/classement", "/moi"],
+  "+33600000007": ["/", "/taches", "/checklist/1", "/incidents", "/incidents/1", "/passation", "/hygiene", "/demandes", "/missions", "/documents", "/moi"],
   "+33600000008": ["/", "/extras", "/extras/6", "/moi"],
 };
 let screens = 0;
@@ -137,6 +138,29 @@ const res = await page.evaluate(async () => {
 });
 assert.equal(res[2], 429); assert.match(res[3].error, /Pas si vite/); assert.ok(res[3].wait > 0);
 ok(`anti-rush : 2e point coché trop vite refusé (« ${res[3].error} »)`);
+
+// Extra : écran des employés pendant la mission, fermeture 1 h après la fin, puis « Rallonger »
+{
+  const ctx = await browser.newContext({ extraHTTPHeaders: { "X-Demo-As": "+33600000007" }, locale: "fr-FR", timezoneId: TZ });
+  const page = await ctx.newPage(), base = `http://127.0.0.1:${PORT}/#`;
+  const nav = () => page.locator("nav.nav a").allInnerTexts().then((l) => l.map((s) => s.trim()));
+  await page.goto(base + "/");
+  await page.getByText("Checklists du service").waitFor();
+  assert.deepEqual(await nav(), ["Accueil", "Tâches", "Incidents", "Passation", "Moi"]);
+  const hm = (t) => new Date(t).toLocaleString("sv-SE", { timeZone: TZ }).slice(0, 16).split(" "), t = Date.now();
+  const [[date, start], [, end]] = [hm(t - 300 * 60e3), hm(t - 90 * 60e3)];
+  execFileSync("mysql", ["-h127.0.0.1", "-urushly", "-prushly", DB, "-e",
+    `UPDATE dispo_requests q JOIN dispo_responses r ON r.request_id = q.id JOIN members m ON m.id = r.member_id JOIN users u ON u.id = m.user_id SET q.date = '${date}', q.start = '${start}', q.end = '${end}' WHERE u.phone = '+33600000007'`]);
+  await page.goto(base + "/taches");
+  await page.reload();
+  await page.getByText("Votre service est terminé").waitFor();
+  assert.deepEqual(await nav(), ["Demandes", "Missions", "Documents", "Profil"]);
+  await page.getByRole("button", { name: /Rallonger/ }).click();
+  await page.getByText("Checklists du service").waitFor();
+  assert.deepEqual(await nav(), ["Accueil", "Tâches", "Incidents", "Passation", "Moi"]);
+  await ctx.close();
+  ok("extra : écran de service, fermeture, rallonge");
+}
 await browser.close();
 srv.kill();
 console.log("\nTests navigateur OK");

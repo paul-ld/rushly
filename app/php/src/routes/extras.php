@@ -99,7 +99,7 @@ table{width:100%;border-collapse:collapse}th,td{border:1px solid #ddd;padding:6p
 function routes_extras(App $app): void {
   /* ---------------------------------------------------------------- Hygiène */
   $app->get('/api/hygiene', function (Req $req, Res $res) {
-    need($req, [], pro: true); $est = $req->est; $svc = currentService($est); $n = nameMap($est['id']);
+    needShift($req, need($req, [], pro: true)); $est = $req->est; $svc = serviceFor($req); $n = nameMap($est['id']);
     $eq = array_map(function ($b) use ($svc, $n) {
       $g = get('SELECT * FROM readings WHERE equipment_id = ? AND service_key = ? ORDER BY at DESC LIMIT 1', $b['id'], $svc['key']);
       $last = get('SELECT value FROM readings WHERE equipment_id = ? ORDER BY at DESC LIMIT 1', $b['id']);
@@ -131,7 +131,7 @@ function routes_extras(App $app): void {
     $f = get('SELECT * FROM equipment WHERE id = ? AND est_id = ? AND active = 1', idnum(body($req, 'equipment_id')), $req->est['id']);
     $v = jsplus($req->body, 'value');
     if (!$f || !is_finite((float) $v) || $v < -60 || $v > 60) fail(400, 'Relevé invalide');
-    $svc = currentService($req->est); $out = $v < $f['min'] || $v > $f['max']; $inc = null;
+    $svc = serviceFor($req); $out = $v < $f['min'] || $v > $f['max']; $inc = null;
     if ($out) {
       $inc = run("INSERT INTO incidents (est_id, service_key, category, title, description, urgent, created_by, created_at) VALUES (?,?,?,?,'',1,?,?)",
         $req->est['id'], $svc['key'], 'Technique', "{$f['name']} à " . fmtTemp($v), $me['id'], now())['lastInsertRowid'];
@@ -370,8 +370,21 @@ function routes_extras(App $app): void {
       'requests' => array_values(array_filter($reqs, fn($b) => ($b['status'] === 'ouverte' && !$b['my']) || in_array($b['my'], ['pending', 'waitlist'], true) || ($b['status'] === 'pourvue' && !$b['my']))),
       'docs' => $st,
       'block_incomplete' => settingsOf($req->est)['block_incomplete'],
-      'on_shift' => !!get("SELECT 1 FROM punches WHERE member_id = ? AND status = 'open'", $me['id']),
+      'on_shift' => ($req->shift['state'] ?? null) === 'active',
+      'punched' => !!get("SELECT 1 FROM punches WHERE member_id = ? AND status = 'open'", $me['id']),
     ]);
+  });
+  // « Je n'ai pas fini mon service » : rouvre (ou garde ouvert) l'écran de service 1 h de plus
+  $app->post('/api/extra/extend', function (Req $req, Res $res) {
+    $me = need($req, ['extra'], pro: true); $s = $req->shift; $t = now();
+    if (!($s['request_id'] ?? null)) fail(400, 'Aucun service à rallonger');
+    if ($t < $s['end']) fail(400, "Votre service n'est pas encore terminé");
+    if ($s['until'] - $t > EXTEND_STEP) fail(400, "Votre écran est déjà ouvert jusqu'à " . hhmm($s['until']));
+    $until = max($t, $s['until']) + EXTEND_STEP;
+    run('UPDATE dispo_responses SET extended_until = ? WHERE request_id = ? AND member_id = ?', $until, $s['request_id'], $me['id']);
+    notify(managersOf($req->est['id']), ['title' => 'Un extra prolonge son service',
+      'body' => "{$me['name']} · fin prévue " . hhmm($s['end']) . " · écran ouvert jusqu'à " . hhmm($until), 'url' => "/#/extras/demande/{$s['request_id']}"]);
+    $res->json(['ok' => true, 'until' => $until]);
   });
   $app->post('/api/dispo/:id/answer', function (Req $req, Res $res) {
     $me = need($req, ['extra'], pro: true);
