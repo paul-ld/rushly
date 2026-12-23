@@ -25,26 +25,53 @@ if (process.env.E2E_URL) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("response", (r) => r.status() >= 500 && errors.push(`${r.status()} ${r.url()}`));
-  const phone = "07" + String(Date.now()).slice(-8);
-  await page.goto(URL);
-  await page.getByPlaceholder("06 12 34 56 78").fill(phone);
-  await page.getByRole("button", { name: "Recevoir un code par SMS" }).click();
-  await page.getByLabel("Code à 6 chiffres").waitFor();
-  const log = fs.readFileSync(path.join(DATA, "logs/sms.log"), "utf8").trim().split("\n").pop();
-  assert.ok(!(await page.content()).includes(log.slice(-6)), "le code n'apparaît pas dans la page");
-  await page.getByLabel("Code à 6 chiffres").fill(/(\d{6})$/.exec(log)[1]);
-  await page.getByRole("button", { name: "Valider" }).click();
-  await page.getByText("Votre établissement").waitFor();
-  ok("connexion par code SMS (code lu dans le journal privé)");
-  await page.locator("input[autocomplete=name]").fill("Paul Test");
-  await page.getByPlaceholder("Le Comptoir").fill("Chez Paul");
-  await page.getByRole("button", { name: "Créer mon établissement" }).click();
-  await page.waitForURL(/#\/$/);
+  const phone = "079" + String(Date.now()).slice(-7);
+  const html = await (await ctx.request.get(URL + "/inscription/extra")).text();
+  assert.match(html, /<title>Rushly pour les extras/); assert.match(html, /rel="canonical" href="[^"]+\/inscription\/extra"/);
+  const smsCode = async (page, national) => {
+    await page.getByLabel("Numéro de téléphone").fill(national);
+    await page.getByRole("button", { name: "Recevoir un code par SMS" }).click();
+    await page.getByLabel("Code à 6 chiffres").waitFor();
+    const log = fs.readFileSync(path.join(DATA, "logs/sms.log"), "utf8").trim().split("\n").pop();
+    assert.ok(log.includes("+41" + national.slice(1)), "indicatif du pays choisi");
+    assert.ok(!(await page.content()).includes(log.slice(-6)), "le code n'apparaît pas dans la page");
+    await page.getByLabel("Code à 6 chiffres").fill(/(\d{6})$/.exec(log)[1]);
+    await page.getByRole("button", { name: "Valider" }).click();
+  };
+  await page.goto(URL + "/inscription?x=1");
+  await page.getByRole("button", { name: /Gérant/ }).click();
+  await page.getByRole("button", { name: /je crée mon établissement/ }).click();
+  await page.getByRole("button", { name: /^Essentiel/ }).click();
+  assert.equal(await page.title(), "Choisir une offre · Rushly");
+  await page.getByRole("button", { name: "Continuer avec Essentiel" }).click();
+  await page.getByLabel("Votre prénom et nom").fill("Paul Test");
+  await page.getByLabel("Nom de l'établissement").fill("Chez Paul");
+  await page.getByRole("button", { name: "Continuer" }).click();
+  await smsCode(page, phone);
+  await page.getByText("Pour bien démarrer").waitFor();
   await page.getByText("Checklists du service").waitFor();
-  ok("établissement créé, accueil affiché");
+  assert.equal((await page.evaluate(() => fetch("/api/me").then((r) => r.json()))).est.wanted_plan, "essentiel");
+  ok("compte gérant : rôle, offre, établissement, numéro suisse, code (lu dans le journal privé)");
+  // Un extra colle le lien de l'équipe ; un inconnu qui se connecte est guidé vers l'inscription
+  const link = (await page.evaluate(() => fetch("/api/team/invite", { method: "POST", headers: { "X-Rush": "1", "Content-Type": "application/json" }, body: JSON.stringify({ role: "extra", post: "Salle" }) }).then((r) => r.json()))).link;
+  {
+    const c2 = await browser.newContext({ extraHTTPHeaders: { "X-Forwarded-Proto": "https" }, locale: "fr-FR", timezoneId: "Europe/Zurich" }), p2 = await c2.newPage();
+    await p2.goto(URL);
+    await smsCode(p2, "078" + String(Date.now()).slice(-7));
+    await p2.getByText("Quel est votre rôle").waitFor();
+    await p2.getByRole("button", { name: /Extra/ }).click();
+    await p2.getByLabel("Lien de l'équipe").fill(link);
+    await p2.getByText("Équipe trouvée").waitFor();
+    await p2.getByRole("button", { name: "Continuer" }).click();
+    await p2.getByLabel("Votre prénom et nom").fill("Julien Extra");
+    await p2.getByRole("button", { name: "Rejoindre l'équipe" }).click();
+    await p2.getByText("Dossier incomplet").waitFor();
+    await c2.close();
+  }
+  ok("extra sans compte : guidé vers le lien de l'équipe, puis ses demandes");
 
   // Une checklist du service, cochée trop vite par un employé : refus « Pas si vite »
-  // (le propriétaire n'est pas concerné ; on vérifie donc côté API avec un employé invité)
+  // (le gérant n'est pas concerné ; on vérifie donc côté API avec un employé invité)
   await page.goto(URL + "/#/taches");
   await page.getByText(/Mise en place|Fermeture|Nettoyage|Ouverture/).first().click();
   await page.waitForURL(/#\/checklist\//);
@@ -119,7 +146,7 @@ for (const [phone, list] of Object.entries(routes)) {
   }
   await ctx.close();
 }
-ok(`${screens} écrans ouverts sur la démo (propriétaire, manager, employé, extra, RH) : aucune erreur`);
+ok(`${screens} écrans ouverts sur la démo (gérant, manager, employé, extra, RH) : aucune erreur`);
 
 // Anti-rush dans le navigateur : Tom coche deux points d'affilée
 const ctx = await browser.newContext({ extraHTTPHeaders: { "X-Demo-As": "+33600000003" }, locale: "fr-FR", timezoneId: TZ });

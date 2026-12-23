@@ -222,3 +222,21 @@ textarea.input { min-height: 96px; resize: vertical; }
 .pod1 .bar { height: 90px; background: #f5c542; } .pod2 .bar { height: 64px; background: #cfd3da; } .pod3 .bar { height: 44px; background: #e0a26b; }
 .points-card .tile { flex: none; }
 select.chip { appearance: none; -webkit-appearance: none; font-size: 13px; color: inherit; }
+
+/* ----- création de compte ----- */
+.flag { width: 24px; height: 16px; border-radius: 3px; flex: none; box-shadow: 0 0 0 1px var(--line); }
+.phone { display: flex; gap: 8px; }
+.phone .country { width: auto; flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 14px 12px; font-weight: 700; cursor: pointer; }
+.phone .country .ic { transform: rotate(90deg); }
+.countries { max-height: 50dvh; overflow-y: auto; margin: 10px -4px 0; }
+.countries .row { min-height: 54px; }
+.input.code { text-align: center; letter-spacing: .4em; font-size: 28px; }
+.signup-top { display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin: 4px 0 20px; }
+.steps { display: flex; gap: 6px; } .steps i { width: 26px; height: 6px; border-radius: 3px; background: var(--soft); } .steps i.on { background: var(--brand); }
+.card.choice, .card.plan { width: 100%; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.card.choice { display: flex; align-items: center; gap: 14px; min-height: 80px; }
+.card.plan { display: block; border-width: 2px; } .card.plan.on { border-color: var(--brand); }
+.plan-h { display: flex; justify-content: space-between; align-items: baseline; } .plan-h b { font-size: 22px; } .plan-h small { font-size: 13px; font-weight: 500; color: var(--muted); }
+.card.plan ul { margin: 8px 0 0; padding-left: 18px; font-size: 14px; color: var(--muted); }
+.signup-link { display: flex; align-items: center; gap: 12px; margin-top: 32px; }
+.row.start { padding-left: 0; padding-right: 0; color: inherit; font: inherit; } .row.start:disabled { opacity: 1; cursor: default; }

@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, member_id INTEG
 for (const sql of [
   "ALTER TABLE establishments ADD COLUMN wifi_ip TEXT",
   "ALTER TABLE dispo_responses ADD COLUMN extended_until INTEGER",
+  "ALTER TABLE establishments ADD COLUMN wanted_period TEXT DEFAULT 'month'",
 ])
   try {
     kt.exec(sql);
@@ -260,7 +261,7 @@ async function ir(t, e) {
     },
     body: new URLSearchParams({
       To: t,
-      From: s,
+      [s?.startsWith("MG") ? "MessagingServiceSid" : "From"]: s,
       Body: e,
     }),
   });
@@ -688,6 +689,12 @@ function Ec(t) {
     C("INSERT INTO equipment (est_id, name, min, max) VALUES (?,?,?,?)", t, "Chambre froide positive", 0, 4),
     C("INSERT INTO equipment (est_id, name, min, max) VALUES (?,?,?,?)", t, "Cong\xE9lateur", -25, -18));
 }
+function joinWith(invite, userId) {
+  const m = O("SELECT id FROM members WHERE est_id = ? AND user_id = ?", invite.est_id, userId);
+  m
+    ? C("UPDATE members SET active = 1 WHERE id = ?", m.id)
+    : C("INSERT INTO members (est_id, user_id, role, post, created_at) VALUES (?,?,?,?,?)", invite.est_id, userId, invite.role, invite.post || "", Date.now());
+}
 function fc(t) {
   (t.get("/api/me", (n, i) => {
     let s = n.est,
@@ -723,6 +730,8 @@ function fc(t) {
             name: s.name,
             address: s.address,
             plan: Rt(s),
+            wanted_plan: s.plan,
+            wanted_period: s.wanted_period,
             sub_status: s.sub_status,
             trial_ends: s.trial_ends,
             settings: Ne(s),
@@ -786,18 +795,8 @@ function fc(t) {
       let c = null,
         l = n.body.invite && O("SELECT * FROM invites WHERE token = ?", n.body.invite);
       if (l) {
-        let p = O("SELECT * FROM members WHERE est_id = ? AND user_id = ?", l.est_id, o.id);
-        (p
-          ? C("UPDATE members SET active = 1 WHERE id = ?", p.id)
-          : C(
-              "INSERT INTO members (est_id, user_id, role, post, created_at) VALUES (?,?,?,?,?)",
-              l.est_id,
-              o.id,
-              l.role,
-              l.post || "",
-              Date.now(),
-            ),
-          (c = l.est_id));
+        joinWith(l, o.id);
+        c = l.est_id;
       } else
         c =
           O("SELECT est_id FROM members WHERE user_id = ? AND active = 1 ORDER BY id LIMIT 1", o.id)
@@ -811,6 +810,19 @@ function fc(t) {
           ok: !0,
           needsSetup: !c,
           needsName: !O("SELECT name FROM users WHERE id = ?", o.id).name,
+        }));
+    }),
+    // Déjà connecté : rejoindre une équipe avec son lien, sans nouveau code
+    t.post("/api/join", (n, i) => {
+      (!n.user || n.tablet) && w(401, "Connexion requise");
+      let s = O("SELECT * FROM invites WHERE token = ?", String(n.body.invite || ""));
+      s || w(404, "Invitation introuvable ou expir\xE9e");
+      let r = String(n.body.name || "").trim();
+      (r && !n.user.name && C("UPDATE users SET name = ? WHERE id = ?", r.slice(0, 60), n.user.id),
+        joinWith(s, n.user.id),
+        C("UPDATE sessions SET est_id = ? WHERE token = ?", s.est_id, n.sid),
+        i.json({
+          ok: !0,
         }));
     }),
     t.post("/api/auth/logout", (n, i) => {
@@ -827,14 +839,15 @@ function fc(t) {
       let o = si(() => {
         C("UPDATE users SET name = ? WHERE id = ?", r.slice(0, 60), n.user.id);
         let c = C(
-            "INSERT INTO establishments (name, address, settings, plan, sub_status, trial_ends, created_at) VALUES (?,?,?,?,?,?,?)",
+            "INSERT INTO establishments (name, address, settings, plan, sub_status, trial_ends, created_at, wanted_period) VALUES (?,?,?,?,?,?,?,?)",
             s.slice(0, 80),
             String(n.body.address || "").slice(0, 200),
             JSON.stringify(qi),
-            "pro",
+            n.body.plan === "essentiel" ? "essentiel" : "pro", // l'offre choisie ; l'essai donne toujours accès au Pro
             "trial",
             Date.now() + 30 * dc,
             Date.now(),
+            n.body.period === "year" ? "year" : "month",
           ),
           l = Number(c.lastInsertRowid);
         return (
@@ -907,7 +920,7 @@ function fc(t) {
       (["owner", "manager", "employee", "extra", "hr"].includes(r) || w(400, "R\xF4le inconnu"),
         ["owner", "manager", "hr"].includes(r) &&
           s.role !== "owner" &&
-          w(403, "Seul le propri\xE9taire peut inviter ce r\xF4le"));
+          w(403, "Seul le g\xE9rant peut inviter ce r\xF4le"));
       let o = Cn(12);
       C(
         "INSERT INTO invites (token, est_id, role, post, invited_by, created_at) VALUES (?,?,?,?,?,?)",
@@ -951,17 +964,17 @@ function fc(t) {
       let o = n.body;
       (o.role !== void 0 &&
         o.role !== r.role &&
-        (s.role !== "owner" && w(403, "Seul le propri\xE9taire change les r\xF4les"),
+        (s.role !== "owner" && w(403, "Seul le g\xE9rant change les r\xF4les"),
         ["owner", "manager", "employee", "extra", "hr"].includes(o.role) || w(400, "R\xF4le inconnu"),
         r.role === "owner" &&
           O("SELECT COUNT(*) n FROM members WHERE est_id = ? AND role = 'owner' AND active = 1", n.est.id).n <
             2 &&
-          w(400, "Il faut garder au moins un propri\xE9taire"),
+          w(400, "Il faut garder au moins un g\xE9rant"),
         C("UPDATE members SET role = ? WHERE id = ?", o.role, r.id)),
         o.post !== void 0 && C("UPDATE members SET post = ? WHERE id = ?", String(o.post), r.id),
         o.pin && C("UPDATE members SET pin_hash = ? WHERE id = ?", nr(o.pin), r.id),
         o.active !== void 0 &&
-          (r.role === "owner" && !o.active && w(400, "Impossible de retirer un propri\xE9taire"),
+          (r.role === "owner" && !o.active && w(400, "Impossible de retirer un g\xE9rant"),
           C("UPDATE members SET active = ? WHERE id = ?", o.active ? 1 : 0, r.id)),
         o.favorite !== void 0 && C("UPDATE members SET favorite = ? WHERE id = ?", o.favorite ? 1 : 0, r.id),
         o.weekly_hours !== void 0 &&

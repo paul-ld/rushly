@@ -3,6 +3,11 @@
 declare(strict_types=1);
 
 /** Number(x) pour un identifiant : -1 si ce n'est pas un nombre entier (ne trouve rien) */
+function joinWith(array $inv, int $userId): void {
+  $m = get('SELECT id FROM members WHERE est_id = ? AND user_id = ?', $inv['est_id'], $userId);
+  if ($m) run('UPDATE members SET active = 1 WHERE id = ?', $m['id']);
+  else run('INSERT INTO members (est_id, user_id, role, post, created_at) VALUES (?,?,?,?,?)', $inv['est_id'], $userId, $inv['role'], $inv['post'] ?: '', now());
+}
 function idnum($v): int { $n = num($v); return (is_float($n) && (is_nan($n) || floor($n) != $n)) ? -1 : (int) $n; }
 
 function starterKit(int $est): void {
@@ -30,7 +35,7 @@ function routes_core(App $app): void {
       'user' => $req->user ? ['id' => $req->user['id'], 'name' => $req->user['name'], 'phone' => $req->user['phone']] : null,
       'tablet' => $req->tablet,
       'member' => $o ? ['id' => $o['id'], 'role' => $o['role'], 'post' => $o['post'], 'name' => $o['name'], 'has_pin' => !!$o['pin_hash']] : null,
-      'est' => $s ? ['id' => $s['id'], 'name' => $s['name'], 'address' => $s['address'], 'plan' => effectivePlan($s), 'sub_status' => $s['sub_status'],
+      'est' => $s ? ['id' => $s['id'], 'name' => $s['name'], 'address' => $s['address'], 'plan' => effectivePlan($s), 'wanted_plan' => $s['plan'], 'wanted_period' => $s['wanted_period'], 'sub_status' => $s['sub_status'],
         'trial_ends' => $s['trial_ends'], 'settings' => settingsOf($s), 'geo_required' => $s['geo_required'], 'has_geo' => $s['lat'] !== null] : null,
       'service' => $s ? serviceFor($req) : null,
       'shift' => $req->shift,
@@ -72,14 +77,24 @@ function routes_core(App $app): void {
     $est = null;
     $inv = truthy(body($req, 'invite')) ? get('SELECT * FROM invites WHERE token = ?', s(body($req, 'invite'))) : null;
     if ($inv) {
-      $m = get('SELECT * FROM members WHERE est_id = ? AND user_id = ?', $inv['est_id'], $u['id']);
-      if ($m) run('UPDATE members SET active = 1 WHERE id = ?', $m['id']);
-      else run('INSERT INTO members (est_id, user_id, role, post, created_at) VALUES (?,?,?,?,?)', $inv['est_id'], $u['id'], $inv['role'], $inv['post'] ?: '', now());
+      joinWith($inv, $u['id']);
       $est = $inv['est_id'];
     } else $est = get('SELECT est_id FROM members WHERE user_id = ? AND active = 1 ORDER BY id LIMIT 1', $u['id'])['est_id'] ?? null;
     endSession($req, $res);
     startSession($res, $u['id'], $est);
     $res->json(['ok' => true, 'needsSetup' => !$est, 'needsName' => !get('SELECT name FROM users WHERE id = ?', $u['id'])['name']]);
+  });
+
+  // Déjà connecté : rejoindre une équipe avec son lien, sans nouveau code
+  $app->post('/api/join', function (Req $req, Res $res) {
+    if (!$req->user || $req->tablet) fail(401, 'Connexion requise');
+    $inv = get('SELECT * FROM invites WHERE token = ?', s(body($req, 'invite')));
+    if (!$inv) fail(404, 'Invitation introuvable ou expirée');
+    $name = trim(s(body($req, 'name')));
+    if ($name !== '' && !$req->user['name']) run('UPDATE users SET name = ? WHERE id = ?', slice($name, 60), $req->user['id']);
+    joinWith($inv, $req->user['id']);
+    run('UPDATE sessions SET est_id = ? WHERE token = ?', $inv['est_id'], $req->sid);
+    $res->json(['ok' => true]);
   });
 
   $app->post('/api/auth/logout', function (Req $req, Res $res) { endSession($req, $res); $res->json(['ok' => true]); });
@@ -91,8 +106,10 @@ function routes_core(App $app): void {
     if (!$estName || !$name) fail(400, "Nom et nom de l'établissement obligatoires");
     $id = tx(function () use ($req, $estName, $name) {
       run('UPDATE users SET name = ? WHERE id = ?', slice($name, 60), $req->user['id']);
-      $id = run('INSERT INTO establishments (name, address, settings, plan, sub_status, trial_ends, created_at) VALUES (?,?,?,?,?,?,?)',
-        slice($estName, 80), slice(s(body($req, 'address')), 200), json_out(DEFAULT_SETTINGS()), 'pro', 'trial', now() + 30 * DAY, now())['lastInsertRowid'];
+      $id = run('INSERT INTO establishments (name, address, settings, plan, sub_status, trial_ends, created_at, wanted_period) VALUES (?,?,?,?,?,?,?,?)',
+        slice($estName, 80), slice(s(body($req, 'address')), 200), json_out(DEFAULT_SETTINGS()),
+        body($req, 'plan') === 'essentiel' ? 'essentiel' : 'pro', // l'offre choisie ; l'essai donne toujours accès au Pro
+        'trial', now() + 30 * DAY, now(), body($req, 'period') === 'year' ? 'year' : 'month')['lastInsertRowid'];
       run('INSERT INTO members (est_id, user_id, role, post, created_at) VALUES (?,?,?,?,?)', $id, $req->user['id'], 'owner', '', now());
       starterKit($id);
       return $id;
@@ -135,7 +152,7 @@ function routes_core(App $app): void {
     $me = need($req, MANAGERS);
     $role = truthy(body($req, 'role')) ? body($req, 'role') : 'employee';
     if (!in_array($role, ['owner', 'manager', 'employee', 'extra', 'hr'], true)) fail(400, 'Rôle inconnu');
-    if (in_array($role, ['owner', 'manager', 'hr'], true) && $me['role'] !== 'owner') fail(403, 'Seul le propriétaire peut inviter ce rôle');
+    if (in_array($role, ['owner', 'manager', 'hr'], true) && $me['role'] !== 'owner') fail(403, 'Seul le gérant peut inviter ce rôle');
     $t = token(12);
     run('INSERT INTO invites (token, est_id, role, post, invited_by, created_at) VALUES (?,?,?,?,?,?)', $t, $req->est['id'], $role, s(body($req, 'post')), $me['id'], now());
     $link = appUrl($req) . "/#/rejoindre/$t";
@@ -157,16 +174,16 @@ function routes_core(App $app): void {
     if (!$r) fail(404, 'Membre introuvable');
     $o = $req->body;
     if (array_key_exists('role', $o) && $o['role'] !== $r['role']) {
-      if ($me['role'] !== 'owner') fail(403, 'Seul le propriétaire change les rôles');
+      if ($me['role'] !== 'owner') fail(403, 'Seul le gérant change les rôles');
       if (!in_array($o['role'], ['owner', 'manager', 'employee', 'extra', 'hr'], true)) fail(400, 'Rôle inconnu');
       if ($r['role'] === 'owner' && get("SELECT COUNT(*) n FROM members WHERE est_id = ? AND role = 'owner' AND active = 1", $req->est['id'])['n'] < 2)
-        fail(400, 'Il faut garder au moins un propriétaire');
+        fail(400, 'Il faut garder au moins un gérant');
       run('UPDATE members SET role = ? WHERE id = ?', $o['role'], $r['id']);
     }
     if (array_key_exists('post', $o)) run('UPDATE members SET post = ? WHERE id = ?', $o['post'] === null ? 'null' : (string) (is_bool($o['post']) ? ($o['post'] ? 'true' : 'false') : $o['post']), $r['id']);
     if (truthy($o['pin'] ?? null)) run('UPDATE members SET pin_hash = ? WHERE id = ?', hashPin($o['pin']), $r['id']);
     if (array_key_exists('active', $o)) {
-      if ($r['role'] === 'owner' && !truthy($o['active'])) fail(400, "Impossible de retirer un propriétaire");
+      if ($r['role'] === 'owner' && !truthy($o['active'])) fail(400, "Impossible de retirer un gérant");
       run('UPDATE members SET active = ? WHERE id = ?', truthy($o['active']) ? 1 : 0, $r['id']);
     }
     if (array_key_exists('favorite', $o)) run('UPDATE members SET favorite = ? WHERE id = ?', truthy($o['favorite']) ? 1 : 0, $r['id']);

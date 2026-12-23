@@ -100,7 +100,7 @@ footer { padding: 88px 0 40px; } footer .in { display: grid; grid-template-colum
 <header class="nav"><div class="w"><div class="bar">
   <a class="logo" href="#" aria-label="Rushly, haut de page"><img src="demo/icon.svg" alt="" width="36" height="36"><span>Rushly</span></a>
   <nav aria-label="Sections"><a href="#produit">Produit</a><a href="#roles">Pour qui</a><a href="#fonctions">Fonctions</a><a href="#tarifs">Tarifs</a><a href="#questions">Questions</a></nav>
-  <a class="login" href="https://app.rushly.ch/">Se connecter</a><a class="btn" href="demo/">Essayer la démo</a>
+  <a class="login" href="https://app.rushly.ch/connexion">Se connecter</a><a class="btn" href="https://app.rushly.ch/inscription">Créer un compte</a>
 </div></div></header>
 
 <main id="contenu">
@@ -108,8 +108,8 @@ footer { padding: 88px 0 40px; } footer .in { display: grid; grid-template-colum
   <div class="split">
     <h1>Tout le service, du briefing à la fermeture</h1>
     <div><p>Checklists, incidents, passation, hygiène, pointage et extras : toute l'équipe du restaurant travaille dans la même application, sans papier ni groupe WhatsApp.</p>
-      <div class="btns"><a class="btn" href="demo/">Essayer la démo</a><a class="btn line" href="#tarifs">Voir les tarifs</a></div>
-      <small>Sans inscription, avec un restaurant fictif.</small></div>
+      <div class="btns"><a class="btn" href="https://app.rushly.ch/inscription">Créer un compte</a><a class="btn line" href="demo/">Essayer la démo</a></div>
+      <small>30 jours d'essai gratuit, sans carte bancaire.</small></div>
   </div>
 
   <div data-tabs>
@@ -146,7 +146,7 @@ footer { padding: 88px 0 40px; } footer .in { display: grid; grid-template-colum
   <div class="split"><h2>Un écran différent pour chaque personne</h2><p class="lead">Pas de menu interminable. Chacun ouvre Rushly et trouve ce qu'il a à faire maintenant.</p></div>
   <div data-tabs>
     <div class="tabs" role="tablist" aria-label="Rôles">
-      <button role="tab" id="r1" aria-controls="x1" aria-selected="true">Propriétaire</button><button role="tab" id="r2" aria-controls="x2" aria-selected="false" tabindex="-1">Manager</button><button role="tab" id="r3" aria-controls="x3" aria-selected="false" tabindex="-1">Employé</button><button role="tab" id="r4" aria-controls="x4" aria-selected="false" tabindex="-1">Extra</button><button role="tab" id="r5" aria-controls="x5" aria-selected="false" tabindex="-1">RH</button>
+      <button role="tab" id="r1" aria-controls="x1" aria-selected="true">Gérant</button><button role="tab" id="r2" aria-controls="x2" aria-selected="false" tabindex="-1">Manager</button><button role="tab" id="r3" aria-controls="x3" aria-selected="false" tabindex="-1">Employé</button><button role="tab" id="r4" aria-controls="x4" aria-selected="false" tabindex="-1">Extra</button><button role="tab" id="r5" aria-controls="x5" aria-selected="false" tabindex="-1">RH</button>
     </div>
     <div class="stage" role="tabpanel" id="x1" aria-labelledby="r1"><div class="txt"><h3>Garder l'œil sur tout, même absent</h3><p>Le service en cours, l'équipe présente, les réglages et l'abonnement.</p></div><div class="phones"><div class="phone"><img loading="lazy" src="img/accueil.webp" width="750" height="1520" alt="Accueil du propriétaire : dépointage, congés, récupération et incidents"></div></div></div>
     <div class="stage" role="tabpanel" id="x2" aria-labelledby="r2" hidden><div class="txt"><h3>Décider vite, au bon endroit</h3><p>Tâches, incidents, passation, dépointages, heures sup, congés et demandes d'extras.</p></div><div class="phones"><div class="phone"><img loading="lazy" src="img/conges.webp" width="750" height="1520" alt="Demandes de congés à traiter par le manager"></div></div></div>
@@ -178,8 +178,8 @@ footer { padding: 88px 0 40px; } footer .in { display: grid; grid-template-colum
 <section id="tarifs"><div class="w">
   <h2>Un prix par établissement</h2><p class="lead" style="margin-top:18px">30 jours d'essai de l'offre Pro, sans carte bancaire. Deux mois offerts avec l'engagement annuel.</p>
   <div class="prices">
-    <article><h3>Essentiel</h3><strong>39 € <small>HT / mois</small></strong><ul><li>Tâches et checklists</li><li>Incidents et passation</li><li>Infos du jour</li><li>Points et classement</li><li>Demandes de congés</li><li>Historique et notifications</li></ul><a class="btn line" href="demo/">Essayer la démo</a></article>
-    <article class="pro"><h3>Pro</h3><strong>69 € <small>HT / mois</small></strong><ul><li>Tout l'Essentiel</li><li>Pointage tablette et téléphone</li><li>Heures sup en couleur</li><li>Hygiène HACCP et export PDF</li><li>Extras : dossiers, vivier, demandes</li></ul><a class="btn" href="demo/">Essayer la démo</a></article>
+    <article><h3>Essentiel</h3><strong>39 € <small>HT / mois</small></strong><ul><li>Tâches et checklists</li><li>Incidents et passation</li><li>Infos du jour</li><li>Points et classement</li><li>Demandes de congés</li><li>Historique et notifications</li></ul><a class="btn line" href="https://app.rushly.ch/inscription/gerant?offre=essentiel">Choisir Essentiel</a></article>
+    <article class="pro"><h3>Pro</h3><strong>69 € <small>HT / mois</small></strong><ul><li>Tout l'Essentiel</li><li>Pointage tablette et téléphone</li><li>Heures sup en couleur</li><li>Hygiène HACCP et export PDF</li><li>Extras : dossiers, vivier, demandes</li></ul><a class="btn" href="https://app.rushly.ch/inscription/gerant?offre=pro">Choisir Pro</a></article>
     <article><h3>Groupe</h3><strong>Sur devis</strong><ul><li>Tout le Pro</li><li>Plusieurs établissements</li><li>Accompagnement</li></ul><a class="btn line" href="demo/">Essayer la démo</a></article>
   </div>
 </div></section>
@@ -196,11 +196,11 @@ footer { padding: 88px 0 40px; } footer .in { display: grid; grid-template-colum
 </div></section>
 
 <div class="dark">
-  <div class="final" style="background:linear-gradient(var(--paper) 50%, var(--ember) 50%)"><div class="w"><div class="slab"><h2>Faites un service pour voir</h2><p>Ouvrez la démo, changez de rôle en haut de l'écran et réglez l'incident du frigo.</p><div class="btns"><a class="btn white" href="demo/">Ouvrir la démo</a><a class="btn line" href="https://app.rushly.ch/">Se connecter</a></div></div></div></div>
+  <div class="final" style="background:linear-gradient(var(--paper) 50%, var(--ember) 50%)"><div class="w"><div class="slab"><h2>Faites un service pour voir</h2><p>Ouvrez la démo, changez de rôle en haut de l'écran et réglez l'incident du frigo.</p><div class="btns"><a class="btn white" href="demo/">Ouvrir la démo</a><a class="btn line" href="https://app.rushly.ch/inscription">Créer un compte</a></div></div></div></div>
   <footer><div class="w"><div class="in">
     <div><a class="logo" href="#"><img src="demo/icon.svg" alt="" width="36" height="36">Rushly</a><p class="big">Bon service à&nbsp;tous.</p></div>
     <div><h4>Produit</h4><ul><li><a href="#produit">Aperçu</a></li><li><a href="#fonctions">Fonctions</a></li><li><a href="#roles">Pour qui</a></li><li><a href="#tarifs">Tarifs</a></li></ul></div>
-    <div><h4>Commencer</h4><ul><li><a href="demo/">Démo</a></li><li><a href="https://app.rushly.ch/">Se connecter</a></li><li><a href="#questions">Questions</a></li></ul></div>
+    <div><h4>Commencer</h4><ul><li><a href="https://app.rushly.ch/inscription">Créer un compte</a></li><li><a href="demo/">Démo</a></li><li><a href="https://app.rushly.ch/connexion">Se connecter</a></li><li><a href="#questions">Questions</a></li></ul></div>
   </div><p class="note">Le restaurant, les personnes et les données des captures et de la démo sont fictifs.</p></div></footer>
 </div>
 </main>

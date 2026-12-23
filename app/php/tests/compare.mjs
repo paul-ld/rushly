@@ -213,6 +213,9 @@ await POST("none", "/api/stripe/webhook", {}, { "Stripe-Signature": "t=1,v1=abc"
 await POST("none", "/api/auth/verify", { phone: "0600000001", code: "000000" });
 await POST("none", "/api/auth/send", { phone: "123" });
 await POST("none", "/api/setup", { estName: "x" });
+await POST("none", "/api/join", { invite: "x" });
+await POST("tablet", "/api/join", { invite: "x" });
+await POST("tom", "/api/join", { invite: "inconnu" });
 // Extra en service : mission de Nadia en cours, puis terminée depuis 90 min, puis rallongée
 const paris = (t) => new Date(t).toLocaleString("sv-SE", { timeZone: TZ }).slice(0, 16).split(" ");
 const setMission = (from, to) => {

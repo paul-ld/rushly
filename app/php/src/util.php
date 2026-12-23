@@ -190,7 +190,7 @@ function sendSms(string $to, string $text): void {
   if (!$sid) { log_line('sms.log', "→ $to : $text"); return; }
   $ch = curl_init("https://api.twilio.com/2010-04-01/Accounts/$sid/Messages.json");
   curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15,
-    CURLOPT_USERPWD => $sid . ':' . config('TWILIO_TOKEN'), CURLOPT_POSTFIELDS => http_build_query(['To' => $to, 'From' => config('TWILIO_FROM'), 'Body' => $text])]);
+    CURLOPT_USERPWD => $sid . ':' . config('TWILIO_TOKEN'), CURLOPT_POSTFIELDS => http_build_query(['To' => $to, (str_starts_with((string) config('TWILIO_FROM'), 'MG') ? 'MessagingServiceSid' : 'From') => config('TWILIO_FROM'), 'Body' => $text])]);
   $out = curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
   if ($code < 200 || $code >= 300) { log_line('error.log', "SMS $code $out"); fail(502, "L'envoi du SMS a échoué"); }
 }

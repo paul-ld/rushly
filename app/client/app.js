@@ -1,5 +1,6 @@
 // Rushly : application (Preact + htm intégrés).
 // Fichier reconstruit depuis la version compilée : les noms courts viennent de la minification.
+import { Login, SignUp, Join, StartCard, PhoneInput, defaultCountry, fullPhone, phoneOk } from "./signup.js";
 import {
   HoursPage, MyHoursPage, LeavesPage, LeaderboardPage, HomeExtras, PaceBanner, paceBlocked, durationHint, MIN_OPTIONS, minLabel,
   pointsToast, OtBadge,
@@ -782,6 +783,9 @@ function hn() {
   let [t, e] = Q(null);
   return ((go = e), t && _`<div class="toast ${t.err ? "err" : ""}" role="status">${t.msg}</div>`);
 }
+// Adresses publiques sans « # » (Google, liens de la page de présentation) : /inscription/extra devient #/inscription/extra
+if (/^\/(inscription|connexion|rejoindre)(\/|$)/.test(location.pathname) && !location.hash)
+  history.replaceState(null, "", "/#" + location.pathname + location.search);
 function fd() {
   let [t, e] = Q(location.hash.slice(1) || "/");
   return (
@@ -1063,7 +1067,7 @@ vo = () => new URLSearchParams(location.hash.split("?")[1] || "");
   (Ke = (t) => ["owner", "manager"].includes(t?.member?.role)),
   (Gn = (t) => t?.est?.plan === "pro"),
   (ht = {
-    owner: "Propri\xE9taire",
+    owner: "G\xE9rant",
     manager: "Manager",
     employee: "Employ\xE9",
     extra: "Extra",
@@ -1279,6 +1283,7 @@ function Mr() {
     }
 
     <${ShiftBanner} />
+    <${StartCard} staff=${e.staff} />
 
     <${HomeExtras} data=${e} />
 
@@ -2474,7 +2479,8 @@ function Qd() {
     } = Z("/team", {
       poll: 3e4,
     }),
-    [s, r] = Q(null),
+    [s, r] = Q(Ke(t) && vo().get("inviter") ? { role: "employee", post: (t.est.settings.posts || ["Salle"])[0] } : null),
+    [pays, setPays] = Q(defaultCountry),
     [o, c] = Q(null),
     [l, p] = te(),
     u = t.est.settings.posts || ["Bar", "Salle", "Cuisine", "Plonge"],
@@ -2583,14 +2589,8 @@ function Qd() {
                 .writeText(s.link)
                 .then(() => me("Lien copi\xE9"))}><${N} n="copy" s=${18} />Partager le lien</button>
         <label class="lbl">Ou par SMS</label>
-        <div style="display:flex;gap:8px"><input class="input" type="tel" placeholder="06 12 34 56 78" value=${s.phone || ""} onInput=${(
-          y,
-        ) =>
-          r({
-            ...s,
-            phone: y.target.value,
-          })} />
-          <button class="btn dark" disabled=${l || !s.phone} onClick=${() => b(s.phone)}><${N} n="send" s=${18} /></button></div>`
+        <${PhoneInput} value=${s.phone || ""} onChange=${(y) => r({ ...s, phone: y })} country=${pays} onCountry=${setPays} />
+          <button class="btn dark block" style="margin-top:8px" disabled=${l || !phoneOk(fullPhone(pays, s.phone || ""))} onClick=${() => b(fullPhone(pays, s.phone))}><${N} n="send" s=${18} />Envoyer l'invitation</button>`
           : _`<button class="btn brand block" style="margin-top:16px" disabled=${l} onClick=${() => b()}>Créer le lien d'invitation</button>`
       }
     <//>`
@@ -3087,6 +3087,7 @@ function $o() {
   return _`
     <${q} title="Demandes" backTo=${inShift(X.me) ? "/moi" : void 0} kicker=${t.est.name} right=${_`<a class="iconbtn" href=${`#/messages/${X.me.member.id}`} aria-label="Écrire au manager"><${N} n="msg" /></a>`} />
     <${ShiftClosed} punched=${t.punched} />
+    <${StartCard} />
     ${
       !t.docs.complete &&
       _`<a class="card amberbg" href="#/documents" style="display:flex;gap:12px;align-items:center;text-decoration:none">
@@ -3265,62 +3266,6 @@ Md = {
   declined: ["red", "Non"],
   cancelled: ["", "D\xE9sist\xE9"],
 };
-function Lo({ invite: t }) {
-  let [e, n] = Q("phone"),
-    [i, s] = Q(""),
-    [r, o] = Q(""),
-    [c, l] = Q(""),
-    [p, u] = te(),
-    { data: f, error: T } = Z(t ? `/invite/${t}` : null),
-    h = _n();
-  ge(() => {
-    e === "code" && h.current?.focus();
-  }, [e]);
-  let b = async ($) => {
-      $?.preventDefault();
-      let y = await u(() =>
-        W("/auth/send", {
-          phone: i,
-        }),
-      );
-      y && (n("code"), y.devCode && (l(y.devCode), me(`Mode test : code ${y.devCode}`)));
-    },
-    g = async ($) => {
-      $?.preventDefault();
-      let y = await u(() =>
-        W("/auth/verify", {
-          phone: i,
-          code: c,
-          invite: t,
-          name: r || void 0,
-        }),
-      );
-      y && (await ot(), he(y.needsSetup ? "/creer" : y.needsName ? "/moi?nom=1" : "/"));
-    };
-  return _`<div class="app nonav">
-    <div style="margin:40px 0 28px"><div class="kicker" style="color:var(--brand);font-size:15px">Rushly</div>
-      <h1>${t ? (f ? `Rejoindre ${f.est_name}` : "Invitation") : "Connexion"}</h1>
-      <div class="sub">${t ? (f ? `${f.by ? `${f.by} vous invite` : "Vous \xEAtes invit\xE9(e)"} comme ${ht[f.role].toLowerCase()}${f.post ? ` \xB7 ${f.post}` : ""}` : T?.message || "") : "Le service, sans papier ni groupe WhatsApp."}</div></div>
-    ${
-      e === "phone"
-        ? _`<form onSubmit=${b}>
-      ${t && _`<label class="lbl">Prénom et nom</label><input class="input" autocomplete="name" value=${r} onInput=${($) => o($.target.value)} placeholder="Sarah Martin" />`}
-      <label class="lbl">Numéro de téléphone</label>
-      <input class="input strong" type="tel" autocomplete="tel" inputmode="tel" value=${i} onInput=${($) => s($.target.value)} placeholder="06 12 34 56 78" />
-      <button class="btn brand block big" style="margin-top:20px" disabled=${p || i.replace(/\D/g, "").length < 9 || (t && !f)}>Recevoir un code par SMS</button>
-    </form>`
-        : _`<form onSubmit=${g}>
-      <label class="lbl">Code reçu au ${i}</label>
-      <input ref=${h} class="input strong" style="text-align:center;letter-spacing:.4em;font-size:28px" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
-        value=${c} onInput=${($) => l($.target.value.replace(/\D/g, ""))} aria-label="Code à 6 chiffres" />
-      <button class="btn brand block big" style="margin-top:20px" disabled=${p || c.length !== 6}>Valider</button>
-      <div class="split" style="margin-top:12px"><button type="button" class="btn small" onClick=${() => n("phone")}>Changer de numéro</button>
-        <button type="button" class="btn small" disabled=${p} onClick=${b}>Renvoyer le code</button></div>
-    </form>`
-    }
-    <div class="s" style="margin-top:28px">Votre numéro sert uniquement à vous connecter. Aucun mot de passe à retenir.</div>
-  </div>`;
-}
 function No() {
   let t = X.me,
     [e, n] = Q({
@@ -3719,7 +3664,7 @@ function Ao() {
   let t = X.me,
     e = t.est,
     [n, i] = te(),
-    [s, r] = Q("month");
+    [s, r] = Q(t.est.wanted_period === "year" ? "year" : "month");
   ge(() => {
     vo().get("ok") && (me("Abonnement activ\xE9, merci !"), ot());
   }, []);
@@ -3749,7 +3694,7 @@ function Ao() {
             past_due: "Paiement en retard",
             canceled: "Abonnement r\xE9sili\xE9",
           }[e.sub_status] || e.sub_status,
-    f = (T, h, b) => _`<div class="card" style=${c && e.plan === T ? "border:2px solid var(--brand)" : ""}>
+    f = (T, h, b) => _`<div class="card" style=${(c ? e.plan : e.wanted_plan) === T ? "border:2px solid var(--brand)" : ""}>
     <div style="display:flex;justify-content:space-between;align-items:baseline"><h3>${T === "pro" ? "Pro" : "Essentiel"}</h3>
       ${s === "year" ? _`<b style="font-size:22px">${h * 10} €<small class="s"> HT / an</small></b>` : _`<b style="font-size:22px">${h} €<small class="s"> HT / mois</small></b>`}</div>
     ${s === "year" && _`<div class="s green">2 mois offerts, soit ${h} € HT / mois sur 10 mois</div>`}
@@ -3827,6 +3772,9 @@ function Df({ path: t }) {
 function kf() {
   let { me: t, actor: e } = Ed(),
     n = fd();
+  ge(() => {
+    document.title = pageTitle(n, t);
+  }, [n, t]);
   if (
     (ge(() => {
       ot().catch(() =>
@@ -3863,13 +3811,11 @@ function kf() {
   )
     return _`<${Re} />`;
   if (t.tablet) return _`<${Df} path=${n} /><${hn} />`;
-  if (!t.user) {
-    let f = wr("/rejoindre/:token", n);
-    return _`<${Lo} invite=${f?.token} /><${hn} />`;
-  }
   let i = wr("/rejoindre/:token", n);
-  if (i) return _`<${Lo} invite=${i.token} /><${hn} />`;
-  if (!t.est || !t.member || n === "/creer") return _`<${No} /><${hn} />`;
+  if (i) return _`<${Join} token=${i.token} key=${i.token} /><${hn} />`;
+  if (!t.est || !t.member)
+    return t.user || n.startsWith("/inscription") ? _`<${SignUp} path=${n.startsWith("/inscription") ? n : "/inscription"} /><${hn} />` : _`<${Login} /><${hn} />`;
+  if (n === "/creer") return _`<${No} /><${hn} />`;
   // Un extra en service a l'application d'un employé ; hors service, ses demandes, missions et documents
   let s = inShift(t) ? "employee" : t.member.role;
   if (!t.est.plan && !["/moi", "/abonnement"].includes(n.split("?")[0]))
@@ -3890,6 +3836,29 @@ function kf() {
     <${hn} />`;
 }
 var nu, iu, ru, xf;
+// Titre de l'onglet, propre à chaque écran (historique, favoris). Les pages publiques ont aussi le leur côté serveur,
+// pour Google : server/pages.json.
+const TITLES = {
+  "/taches": "Tâches", "/checklist": "Checklist", "/tache": "Nouvelle tâche", "/modeles": "Modèles de checklists", "/modele": "Modèle de checklist",
+  "/signaler": "Signaler un incident", "/incidents": "Incidents", "/passation": "Passation", "/passation/rediger": "Rédiger la passation", "/infos": "Infos du jour",
+  "/historique": "Historique", "/hygiene": "Hygiène HACCP", "/reception": "Réception de marchandises", "/depointages": "Dépointages à valider", "/heures": "Heures de l'équipe",
+  "/mes-heures": "Mes heures", "/conges": "Congés", "/classement": "Points et classement", "/equipe": "Équipe", "/extras": "Extras", "/extras/dispo": "Demander un extra",
+  "/extras/demande": "Demande d'extra", "/messages": "Messages", "/demandes": "Demandes de mission", "/missions": "Mes missions", "/documents": "Mes documents", "/menu": "Menu",
+  "/moi": "Mon profil", "/notifications": "Notifications", "/reglages": "Réglages", "/abonnement": "Abonnement", "/creer": "Créer un établissement",
+  "/inscription": "Créer un compte", "/connexion": "Connexion", "/rejoindre": "Rejoindre une équipe",
+};
+const SIGNUP_TITLES = {
+  gerant: "Compte gérant", manager: "Compte manager", employe: "Compte employé", extra: "Compte extra",
+  equipe: "Rejoindre une équipe", tarif: "Choisir une offre", etablissement: "Créer un établissement", telephone: "Votre numéro",
+};
+function pageTitle(path, me) {
+  let p = path.split("?")[0].split("/").filter(Boolean);
+  if (me?.tablet) return "Tablette · Rushly";
+  if (me && !me.member && !["inscription", "rejoindre"].includes(p[0])) p = [me.user ? "inscription" : "connexion"];
+  if (p[0] === "inscription" && p[1]) return `${SIGNUP_TITLES[p[2]] || SIGNUP_TITLES[p[1]] || "Créer un compte"} · Rushly`;
+  let t = TITLES["/" + p.slice(0, 2).join("/")] || TITLES["/" + p[0]] || (me?.member?.role === "extra" && !inShift(me) ? "Demandes de mission" : "Accueil");
+  return `${t} · ${me?.est?.name && me.member && p[0] !== "rejoindre" ? `${me.est.name} · ` : ""}Rushly`;
+}
 const SERVICE_SCREENS = ["/taches", "/checklist/", "/incidents", "/passation", "/infos", "/hygiene", "/reception"];
 // ---- ou
 ((nu = {
@@ -4040,5 +4009,5 @@ _o(_`<${kf} />`, document.getElementById("app"));
 export {
   _ as html, Q as useState, ge as useEffect, Z as useApi, te as useAction, W as post, Ce as api, me as toast, he as go, q as Header,
   N as Icon, Re as Loading, ke as ErrorBox, X as store, Ke as isManager, Vt as isoDate, Ue as shortDate, Xt as dur, z as hhmm,
-  Lt as Segmented, et as Choices, Be as Footer, at as Avatar, bn as Sheet, Cr as Progress, Gn as isPro, vo as getQuery,
+  Lt as Segmented, et as Choices, Be as Footer, at as Avatar, bn as Sheet, Cr as Progress, Gn as isPro, vo as getQuery, ot as refreshMe, ht as ROLE_LABELS, md as enableNotifications, _n as useRef,
 };

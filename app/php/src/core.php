@@ -50,7 +50,7 @@ function db(): PDO {
   return $pdo;
 }
 function migrate(PDO $pdo): void {
-  $version = 2;
+  $version = 3;
   try {
     $v = (int) $pdo->query("SELECT v FROM kv WHERE k = 'schema'")->fetchColumn();
     if ($v >= $version) return;
@@ -58,7 +58,7 @@ function migrate(PDO $pdo): void {
   foreach (array_filter(array_map('trim', explode(";\n", preg_replace('/^--.*$/m', '', file_get_contents(__DIR__ . '/schema.sql'))))) as $sql)
     $pdo->exec($sql . ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin');
   // Colonnes ajoutées depuis : une base déjà en ligne n'est pas recréée, on la complète
-  foreach (['dispo_responses' => ['extended_until' => 'BIGINT']] as $table => $cols)
+  foreach (['dispo_responses' => ['extended_until' => 'BIGINT'], 'establishments' => ['wanted_period' => "VARCHAR(8) DEFAULT 'month'"]] as $table => $cols)
     foreach ($cols as $col => $type)
       if (!$pdo->query("SHOW COLUMNS FROM `$table` LIKE '$col'")->fetch())
         try { $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$col` $type"); }

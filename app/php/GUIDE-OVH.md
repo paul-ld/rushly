@@ -142,13 +142,16 @@ utilise l'application. La tâche planifiée est le filet de sécurité de la nui
 
 ## Étape 9 : premier compte
 
-1. Ouvrez **https://app.rushly.ch**, tapez votre numéro, **Recevoir un code par SMS**.
+1. Ouvrez **https://app.rushly.ch/inscription**, choisissez **Gérant**, votre offre et votre établissement, puis tapez votre numéro
+   (avec le bon pays) et **Recevoir un code par SMS**.
 2. **Sans Twilio**, aucun SMS ne part : le code est écrit dans **`rushly-data/logs/sms.log`** (ouvrez-le avec FileZilla).
    Il n'est jamais affiché dans l'application ni renvoyé par le serveur.
-3. Tapez le code, puis créez votre établissement. Vous en êtes le propriétaire (30 jours d'essai Pro).
+3. Tapez le code : l'établissement est créé et vous en êtes le gérant (30 jours d'essai Pro).
 
 > Pour vos équipes, il faut de vrais SMS : créez un compte [Twilio](https://www.twilio.com/), puis remplissez
 > `TWILIO_SID`, `TWILIO_TOKEN` et `TWILIO_FROM` dans `config.php` (pas besoin de redéployer).
+> `TWILIO_FROM` : un nom d'expéditeur (`Rushly`), un numéro Twilio (`+41…`) ou un service de messagerie (`MG…`).
+> Dans Twilio, n'autorisez l'envoi que vers vos pays (**Messaging → Settings → Geo permissions**) : cela évite les abus.
 
 ## Sauvegardes
 
