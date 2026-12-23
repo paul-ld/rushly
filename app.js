@@ -759,7 +759,7 @@ var ae=(e,...t)=>{let s=t.length;return t.map((n,l)=>e==="v"?`<rect x="${l*24/s}
     ${d&&e.stripe&&!c&&a`<button class="btn ${$==="pro"?"brand":"dark"} block" disabled=${s} onClick=${()=>r($)}>Choisir ${$==="pro"?"Pro":"Essentiel"}</button>`}
   </div>`;return a`
     <${I} backTo=${t.plan?"/menu":void 0} title="Abonnement" sub=${o} />
-    ${!t.plan&&a`<div class="note" style="margin-bottom:12px">${d?"L'essai ou l'abonnement est termin\xE9 : choisissez une offre pour continuer. Vos donn\xE9es sont conserv\xE9es.":"L'abonnement de l'\xE9tablissement est termin\xE9. Pr\xE9venez le propri\xE9taire."}</div>`}
+    ${!t.plan&&a`<div class="note" style="margin-bottom:12px">${d?"L'essai ou l'abonnement est termin\xE9 : choisissez une offre pour continuer. Vos donn\xE9es sont conserv\xE9es.":"L'abonnement de l'\xE9tablissement est termin\xE9. Pr\xE9venez le g\xE9rant."}</div>`}
     ${!c&&a`<${Q} value=${l} onChange=${i} options=${[{v:"month",l:"Mensuel"},{v:"year",l:"Annuel \xB7 2 mois offerts"}]} />`}
     ${g("essentiel",39,["T\xE2ches et checklists","Incidents en 3 touches","Passation de service","Infos du jour","Historique et notifications"])}
     ${g("pro",69,["Tout l'Essentiel","Pointage (tablette et t\xE9l\xE9phone)","Hygi\xE8ne HACCP et export PDF","Module Extras : dossiers, vivier, demandes de dispo"])}
