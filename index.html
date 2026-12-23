@@ -9,6 +9,7 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon-192.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Rushly" />
   <script>
@@ -17,11 +18,16 @@
       document.documentElement.dataset.theme = t;
       document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#121110' : '#f3f1ec'; })();
   </script>
-  <link rel="stylesheet" href="/style.css?v=02e48396fc" />
+  <script>
+    // Garde la proposition d'installation du navigateur pour le bouton « Installer l'application » (client/install.js)
+    addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.rushlyInstall = e; dispatchEvent(new Event('rushly-install')); });
+    addEventListener('appinstalled', () => { window.rushlyInstall = null; dispatchEvent(new Event('rushly-install')); });
+  </script>
+  <link rel="stylesheet" href="/style.css?v=969796e313" />
 </head>
 <body>
   <div id="app"><div class="loading">Chargement…</div></div>
   <noscript>Rushly a besoin de JavaScript.</noscript>
-  <script type="module" src="/app.js?v=6f6aa4be5f"></script>
+  <script type="module" src="/app.js?v=b57106a2b3"></script>
 </body>
 </html>
