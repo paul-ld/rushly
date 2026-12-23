@@ -72,6 +72,10 @@ CREATE TABLE IF NOT EXISTS leaves (
   note VARCHAR(1000) DEFAULT '', status VARCHAR(16) DEFAULT 'pending', decided_by INT, decided_at BIGINT, decision_note VARCHAR(1000) DEFAULT '', created_at BIGINT,
   KEY (est_id, end_date)
 );
+CREATE TABLE IF NOT EXISTS shifts (
+  id INT AUTO_INCREMENT PRIMARY KEY, est_id INT, member_id INT, date VARCHAR(10), start_hm VARCHAR(5), end_hm VARCHAR(5), post VARCHAR(255) DEFAULT '',
+  note VARCHAR(1000) DEFAULT '', published TINYINT DEFAULT 0, created_by INT, created_at BIGINT, KEY (est_id, date), KEY (member_id, date)
+);
 CREATE TABLE IF NOT EXISTS awards (est_id INT, month VARCHAR(7), member_id INT, points INT, at BIGINT, PRIMARY KEY (est_id, month));
 
 -- Propre à PHP : ce que Node gardait en mémoire

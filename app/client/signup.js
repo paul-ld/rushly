@@ -1,4 +1,5 @@
 // Rushly : connexion, création de compte (rôle → équipe ou établissement → téléphone) et premiers pas.
+import { InstallCard, isInstalled, canInstall, useInstall, guides } from "./install.js";
 import {
   html, useState, useEffect, useRef, useApi, useAction, post, toast, go, Icon, Loading, store, Sheet, Segmented, getQuery, refreshMe,
   ROLE_LABELS, enableNotifications, isManager,
@@ -116,7 +117,7 @@ export function Login() {
       await refreshMe();
       go(r.needsSetup ? "/inscription" : r.needsName ? "/moi?nom=1" : "/");
     }} footer=${html`<div class="card signup-link"><div class="grow"><div class="t">Pas encore de compte ?</div><div class="s">Gérant, manager, employé ou extra</div></div>
-      <a class="btn" href="#/inscription">Créer un compte</a></div>`} /></div>`;
+      <a class="btn" href="#/inscription">Créer un compte</a></div><${InstallCard} />`} /></div>`;
 }
 
 /* ---------------------------------------------------------------- Création de compte */
@@ -176,9 +177,9 @@ export function SignUp({ path }) {
   if (r.create && step === "tarif") return html`<${PlanStep} base=${base} />`;
   if (r.create && (step === "etablissement" || (step === "telephone" && logged))) return html`<${EstStep} base=${base} logged=${logged} r=${r} />`;
   if (r.create && step === "telephone" && draft.estName && draft.name)
-    return html`<${Page} step=${5} of=${5} back=${`${base}/etablissement`} title=${byEmail() ? "Votre adresse e-mail" : "Votre numéro"} sub=${`Dernière étape : « ${draft.estName} » est créé juste après le code.`}>
+    return html`<${Page} step=${5} of=${5 + plus()} back=${`${base}/etablissement`} title=${byEmail() ? "Votre adresse e-mail" : "Votre numéro"} sub=${`Dernière étape : « ${draft.estName} » est créé juste après le code.`}>
       <${PhoneAndCode} name=${draft.name} onDone=${async (v) => {
-        if (v.needsSetup) await create();
+        if (v.needsSetup) await create(false);
         else {
           clear();
           toast("Vous aviez déjà un compte : vous êtes connecté(e)");
@@ -188,19 +189,31 @@ export function SignUp({ path }) {
       }} /><//>`;
   if (r.create && step !== "equipe") {
     const q = PLANS[getQuery().get("offre")] && getQuery().get("offre");
-    return html`<${Page} step=${2} of=${logged ? 4 : 5} back="/inscription" title="Votre équipe est-elle déjà sur Rushly ?">
+    return html`<${Page} step=${2} of=${(logged ? 4 : 5) + plus()} back="/inscription" title="Votre équipe est-elle déjà sur Rushly ?">
       <${Choice} icon="plus" t="Non, je crée mon établissement" s="Choisissez votre offre, puis invitez l'équipe" onClick=${() => (q && save({ plan: q }), go(`${base}/${store.me.user?.free ? "etablissement" : "tarif"}`))} />
       <${Choice} icon="users" t="Oui, je rejoins une équipe" s="Avec le lien envoyé par l'équipe" onClick=${() => go(`${base}/equipe`)} /><//>`;
   }
   return html`<${TeamStep} r=${r} back=${r.create ? base : "/inscription"} />`;
 }
 
-const create = async () => {
+const create = async (logged) => {
   await post("/setup", { name: draft.name, estName: draft.estName, address: draft.address, plan: draft.plan, period: draft.period, country: payCountry() });
   clear();
+  const n = logged ? 4 : 5;
   await refreshMe();
-  go("/");
+  finish(n);
 };
+
+// Fin de l'inscription : installer l'application, une étape de plus dans la barre de progression quand c'est possible
+const plus = () => (canInstall() ? 1 : 0);
+const finish = (n) => go(canInstall() ? `/bienvenue?n=${n + 1}` : "/");
+export function InstallStep() {
+  const { ready, ask } = useInstall(), n = Math.min(6, Number(getQuery().get("n")) || 4), next = () => go("/"), unpaid = !store.me.est.plan && store.me.member.role === "owner";
+  return html`<${Page} step=${n} of=${n} title="Installez l'application" sub="Rushly s'ouvre alors en une touche, en plein écran, et peut vous envoyer des notifications.">
+    <div style="text-align:center;margin:4px 0 20px"><img src="/icon-192.png" width="88" height="88" alt="" style="border-radius:20px" /></div>
+    ${isInstalled() ? null : ready ? html`<button class="btn brand block big" onClick=${async () => (await ask()) && next()}>Installer l'application</button>` : guides()[0]}
+    <button class=${`btn block big${ready ? "" : " brand"}`} style="margin-top:10px" onClick=${next}>${unpaid ? "Continuer vers le paiement" : ready ? "Plus tard" : "Continuer"}</button><//>`;
+}
 
 function RoleStep({ logged }) {
   return html`<${Page} title="Créer un compte" sub="Quel est votre rôle dans l'établissement ?">
@@ -212,7 +225,7 @@ function RoleStep({ logged }) {
 function TeamStep({ r, back }) {
   const [text, setText] = useState("");
   const token = inviteToken(text);
-  return html`<${Page} step=${2} of=${3} back=${back} title="Rejoindre votre équipe" sub="Collez le lien d'invitation reçu de votre responsable.">
+  return html`<${Page} step=${2} of=${3 + plus()} back=${back} title="Rejoindre votre équipe" sub="Collez le lien d'invitation reçu de votre responsable.">
     <${Field} label="Lien de l'équipe" value=${text} onInput=${setText} placeholder="https://app.rushly.ch/#/rejoindre/…" autocomplete="off" autocapitalize="off" spellcheck="false" />
     ${text.trim() && !token && html`<div class="s red" style="margin-top:8px">Ce n'est pas un lien d'équipe Rushly.</div>`}
     ${token && html`<${InvitePreview} token=${token} key=${token} chosen=${r.role} />`}
@@ -231,7 +244,7 @@ function InvitePreview({ token, chosen }) {
 
 function PlanStep({ base }) {
   const [v, setV] = useState({ plan: draft.plan, period: draft.period, country: payCountry() });
-  return html`<${Page} step=${3} of=${store.me.user ? 4 : 5} back=${base} title="Votre offre" sub="Vous réglez à la fin, une fois votre établissement créé.">
+  return html`<${Page} step=${3} of=${(store.me.user ? 4 : 5) + plus()} back=${base} title="Votre offre" sub="Vous réglez à la fin, une fois votre établissement créé.">
     <${PlanPicker} value=${v} onChange=${setV} />
     <button class="btn brand block big" style="margin-top:8px" onClick=${() => (save(v), go(`${base}/etablissement`))}>Continuer avec ${PLANS[v.plan].label}</button><//>`;
 }
@@ -240,11 +253,11 @@ function EstStep({ base, logged, r }) {
   const [f, setF] = useState({ name: draft.name || store.me.user?.name || "", estName: draft.estName, address: draft.address });
   const [busy, run] = useAction();
   const set = (k) => (v) => setF({ ...f, [k]: v });
-  return html`<${Page} step=${4} of=${logged ? 4 : 5} back=${store.me.user?.free ? base : `${base}/tarif`} title="Votre établissement" sub=${r.role === "manager" ? "Vous en aurez la gestion complète, et vous pourrez inviter le gérant ensuite." : "Vous inviterez votre équipe juste après."}>
+  return html`<${Page} step=${4} of=${(logged ? 4 : 5) + plus()} back=${store.me.user?.free ? base : `${base}/tarif`} title="Votre établissement" sub=${r.role === "manager" ? "Vous en aurez la gestion complète, et vous pourrez inviter le gérant ensuite." : "Vous inviterez votre équipe juste après."}>
     <form onSubmit=${async (e) => {
       e.preventDefault();
       save({ ...f, name: f.name.trim(), estName: f.estName.trim() });
-      logged ? await run(create) : go(`${base}/telephone`);
+      logged ? await run(() => create(true)) : go(`${base}/telephone`);
     }}>
       <${Field} label="Votre prénom et nom" value=${f.name} onInput=${set("name")} autocomplete="name" />
       <${Field} label="Nom de l'établissement" value=${f.estName} onInput=${set("estName")} placeholder="Le Comptoir" autocomplete="organization" />
@@ -260,8 +273,8 @@ export function Join({ token }) {
   const [busy, run] = useAction();
   if (error) return html`<${Page} back="/inscription" title="Lien introuvable" sub="Ce lien d'équipe n'existe pas ou n'est plus valable. Demandez-en un nouveau à votre responsable." />`;
   if (!data) return html`<${Loading} />`;
-  const done = async () => (clear(), await refreshMe(), go("/"));
-  return html`<${Page} step=${3} of=${3} title=${`Rejoindre ${data.est_name}`} sub=${`${data.by ? `${data.by} vous invite` : "Vous êtes invité(e)"} comme ${ROLE_LABELS[data.role].toLowerCase()}${data.post ? ` · ${data.post}` : ""}`}>
+  const done = async () => (clear(), await refreshMe(), finish(3));
+  return html`<${Page} step=${3} of=${3 + plus()} title=${`Rejoindre ${data.est_name}`} sub=${`${data.by ? `${data.by} vous invite` : "Vous êtes invité(e)"} comme ${ROLE_LABELS[data.role].toLowerCase()}${data.post ? ` · ${data.post}` : ""}`}>
     <${Field} label="Votre prénom et nom" value=${name} onInput=${(v) => (setName(v), save({ name: v }))} autocomplete="name" />
     ${user ? html`<button class="btn brand block big" style="margin-top:20px" disabled=${busy || !name.trim()} onClick=${() => run(async () => (await post("/join", { invite: token, name: name.trim() }), await done()))}>Rejoindre l'équipe</button>`
       : html`<${PhoneAndCode} invite=${token} name=${name.trim()} onDone=${done} />`}<//>`;
@@ -275,12 +288,11 @@ export function StartCard({ staff }) {
   const [, redraw] = useState(0);
   const [busy, run] = useAction();
   const push = "PushManager" in window && "Notification" in window;
-  const iphone = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
   const items = [
     isManager(me) && staff != null && { t: "Inviter votre équipe", s: "Un lien ou un QR code par rôle", ok: staff > (me.member.role === "manager" ? 1 : 0), on: () => go("/equipe?inviter=1") },
     { t: "Choisir votre code PIN", s: "Pour pointer sur la tablette", ok: me.member.has_pin, on: () => setPin("") },
-    push ? { t: "Activer les notifications", s: me.member.role === "extra" ? "Pour ne rater aucune demande de mission" : "Incidents urgents, congés, passation", ok: Notification.permission === "granted", on: async () => (await run(enableNotifications, "Notifications activées"), redraw(Math.random())) }
-      : iphone && { t: "Ajouter Rushly à l'écran d'accueil", s: "Dans Safari : Partager, puis « Sur l'écran d'accueil ». Nécessaire pour les notifications.", ok: false },
+    push && { t: "Activer les notifications", s: me.member.role === "extra" ? "Pour ne rater aucune demande de mission" : "Incidents urgents, congés, passation", ok: Notification.permission === "granted", on: async () => (await run(enableNotifications, "Notifications activées"), redraw(Math.random())) },
+    !document.getElementById("demo-bar") && { t: "Installer l'application", s: "Sur l'écran d'accueil, en plein écran", ok: isInstalled(), on: () => go("/installer") },
   ].filter(Boolean);
   if (hidden || me.tablet || items.every((i) => i.ok)) return null;
   return html`<div class="card"><div style="display:flex;align-items:center"><h3 class="grow">Pour bien démarrer</h3>

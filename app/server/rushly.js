@@ -3067,12 +3067,6 @@ function Cc(t) {
           ok: !0,
         }));
     }));
-  let c = (l, p) => `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${we(l)}</title>
-<style>body{font:13px/1.4 system-ui,sans-serif;margin:32px;color:#1a1a1a}h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:28px 0 8px}
-table{width:100%;border-collapse:collapse}th,td{border:1px solid #ddd;padding:6px 8px;text-align:left}th{background:#f4f2ee}.bad{color:#b91c1c;font-weight:600}
-.muted{color:#666}.bar{display:flex;gap:8px;margin:16px 0}button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #1a1a1a;background:#1a1a1a;color:#fff;cursor:pointer}
-@media print{.bar{display:none}body{margin:12mm}}</style></head><body>
-<div class="bar"><button onclick="print()">Enregistrer en PDF / imprimer</button></div>${p}</body></html>`;
   (t.get("/print/haccp", (l, p) => {
     F(l, [...V, "hr"], {
       pro: !0,
@@ -3103,7 +3097,7 @@ table{width:100%;border-collapse:collapse}th,td{border:1px solid #ddd;padding:6p
         h + "|~",
       );
     p.send(
-      c(
+      printPage(
         `HACCP ${u.name}`,
         `<h1>Registre d'hygi\xE8ne (HACCP) \xB7 ${we(u.name)}</h1>
 <div class="muted">${we(u.address)} \xB7 du ${we(T)} au ${we(h)} \xB7 \xE9dit\xE9 le ${$(Date.now())}</div>
@@ -3132,7 +3126,7 @@ ${ce
         h = {};
       for (let b of u) (h[b.name] ||= []).push(b);
       p.send(
-        c(
+        printPage(
           `Heures ${l.est.name}`,
           `<h1>Heures valid\xE9es \xB7 ${we(l.est.name)}</h1>
 <div class="muted">Du ${fe(f)} au ${fe(T)} \xB7 \xE0 transmettre pour la paie</div>
@@ -3275,7 +3269,16 @@ Ac = (t, e, n) => ({
   post: n[t.member_id],
   duration: t.out_at ? t.out_at - t.in_at - t.break_min * 6e4 : null,
 });
+// Page à imprimer (PDF)
+const printPage = (l, p) => `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${we(l)}</title>
+<style>body{font:13px/1.4 system-ui,sans-serif;margin:32px;color:#1a1a1a}h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:28px 0 8px}
+table{width:100%;border-collapse:collapse}th,td{border:1px solid #ddd;padding:6px 8px;text-align:left}th{background:#f4f2ee}.bad{color:#b91c1c;font-weight:600}
+.muted{color:#666}.bar{display:flex;gap:8px;margin:16px 0}button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #1a1a1a;background:#1a1a1a;color:#fff;cursor:pointer}
+@media print{.bar{display:none}body{margin:12mm}}</style></head><body>
+<div class="bar"><button onclick="print()">Enregistrer en PDF / imprimer</button></div>${p}</body></html>`;
 export {
+  printPage,
+  we as esc,
   H as hooks,
   Mt as DATA_DIR,
   qi as DEFAULT_SETTINGS,

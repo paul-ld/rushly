@@ -51,6 +51,8 @@ if (process.env.E2E_URL) {
   await page.getByLabel("Nom de l'établissement").fill("Chez Paul");
   await page.getByRole("button", { name: "Continuer" }).click();
   await enterCode(page, email);
+  await page.getByRole("heading", { name: "Installez l'application" }).waitFor();
+  await page.getByRole("button", { name: "Continuer vers le paiement" }).click();
   await page.getByText("Réglez votre offre").waitFor();
   assert.equal(await page.title(), "Abonnement · Chez Paul · Rushly");
   assert.ok(await page.getByText("49 CHF").isVisible()); assert.ok(!(await page.locator("#app").innerText()).includes("€"), "un seul prix visible");
@@ -80,6 +82,11 @@ if (process.env.E2E_URL) {
     await p2.getByRole("button", { name: "Continuer" }).click();
     await p2.getByLabel("Votre prénom et nom").fill("Julien Extra");
     await p2.getByRole("button", { name: "Rejoindre l'équipe" }).click();
+    await p2.getByRole("heading", { name: "Installez l'application" }).waitFor(); // fin de l'inscription
+    // Le navigateur propose l'installation : bouton direct
+    await p2.evaluate(() => { const e = new Event("beforeinstallprompt"); e.prompt = () => (window.asked = 1); e.userChoice = Promise.resolve({ outcome: "accepted" }); dispatchEvent(e); });
+    await p2.getByRole("button", { name: "Installer l'application" }).click();
+    assert.equal(await p2.evaluate(() => window.asked), 1);
     await p2.getByText("Dossier incomplet").waitFor();
     await c2.close();
   }
@@ -128,9 +135,9 @@ await new Promise((r) => setTimeout(r, 800));
 const routes = {
   "+33600000001": ["/", "/taches", "/incidents", "/passation", "/passation/rediger", "/infos", "/hygiene", "/reception", "/equipe", "/depointages", "/heures", "/historique",
     "/extras", "/extras/dispo", "/extras/6", "/extras/demande/1", "/messages", "/messages/pool", "/modeles", "/modele/nouveau", "/reglages", "/abonnement", "/notifications",
-    "/conges", "/classement", "/mes-heures", "/moi", "/menu", "/signaler", "/tache/nouvelle", "/checklist/1", "/incidents/1"],
-  "+33600000002": ["/", "/taches", "/conges", "/heures", "/classement", "/depointages", "/equipe"],
-  "+33600000003": ["/", "/taches", "/checklist/1", "/conges", "/classement", "/mes-heures", "/incidents", "/signaler", "/moi"],
+    "/conges", "/planning", "/exports", "/installer", "/classement", "/mes-heures", "/moi", "/menu", "/signaler", "/tache/nouvelle", "/checklist/1", "/incidents/1"],
+  "+33600000002": ["/", "/taches", "/conges", "/planning", "/exports", "/heures", "/classement", "/depointages", "/equipe"],
+  "+33600000003": ["/", "/taches", "/checklist/1", "/conges", "/planning", "/classement", "/mes-heures", "/incidents", "/signaler", "/moi"],
   "+33600000006": ["/", "/documents", "/messages/6", "/classement", "/moi"],
   "+33600000007": ["/", "/taches", "/checklist/1", "/incidents", "/incidents/1", "/passation", "/hygiene", "/demandes", "/missions", "/documents", "/moi"],
   "+33600000008": ["/", "/extras", "/extras/6", "/moi"],
@@ -202,6 +209,67 @@ ok(`anti-rush : 2e point coché trop vite refusé (« ${res[3].error} »)`);
   assert.deepEqual(await nav(), ["Accueil", "Tâches", "Incidents", "Passation", "Moi"]);
   await ctx.close();
   ok("extra : écran de service, fermeture, rallonge");
+}
+// Planning : brouillon, publication, vue de l'employé, exports
+{
+  const base = `http://127.0.0.1:${PORT}/#`, open = async (phone) => {
+    const ctx = await browser.newContext({ extraHTTPHeaders: { "X-Demo-As": phone }, locale: "fr-FR", timezoneId: TZ, viewport: { width: 390, height: 844 } });
+    return [ctx, await ctx.newPage()];
+  };
+  const [cm, mgr] = await open("+33600000002"), [ce, tom] = await open("+33600000003");
+  mgr.on("dialog", (d) => d.accept());
+  await tom.goto(base + "/planning");
+  await tom.getByLabel("Semaine suivante").click();
+  await tom.getByText("Aucun service cette semaine").waitFor(); // les brouillons restent cachés
+  await mgr.goto(base + "/menu");
+  await mgr.getByRole("link", { name: "Planning" }).click();
+  await mgr.getByLabel("Semaine suivante").click();
+  await mgr.getByText("en brouillon").waitFor();
+  await mgr.getByLabel("Ajouter un service").first().click();
+  await mgr.getByLabel("Personne").selectOption({ label: "Tom Rossi · Bar" }).catch(async () => mgr.getByLabel("Personne").selectOption({ index: 5 }));
+  await mgr.getByRole("button", { name: /^Midi/ }).click();
+  await mgr.getByRole("button", { name: "Ajouter", exact: true }).click();
+  await mgr.getByText("11h00").first().waitFor();
+  await mgr.getByRole("button", { name: "Publier" }).click();
+  await mgr.getByText(/Planning publié/).waitFor();
+  await tom.reload();
+  await tom.getByLabel("Semaine suivante").click();
+  await tom.getByText("11h00 à 15h00").waitFor();
+  await tom.goto(base + "/notifications");
+  await tom.getByText("Votre planning est prêt").waitFor();
+  await mgr.goto(base + "/menu");
+  await mgr.getByRole("link", { name: "Exports" }).click();
+  await mgr.getByRole("button", { name: "Semaine prochaine" }).click();
+  const [file] = await Promise.all([mgr.waitForEvent("download"), mgr.getByLabel("Planning, Excel").click()]);
+  assert.match(fs.readFileSync(await file.path(), "utf8"), /11:00;15:00;4,00/);
+  const [pdf] = await Promise.all([cm.waitForEvent("page"), mgr.getByLabel("Planning, PDF").click()]);
+  await pdf.getByText(/Planning · /).first().waitFor();
+  await cm.close(); await ce.close();
+  ok("planning : brouillon caché, publication, notification, exports Excel et PDF");
+}
+
+// Application web : installable, et ouverte sans réseau
+{
+  const ctx = await browser.newContext({ locale: "fr-FR", timezoneId: TZ }), page = await ctx.newPage(), url = `http://127.0.0.1:${PORT}/`;
+  await page.goto(url);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.waitForFunction(async () => (await (await caches.open("rushly-1")).keys()).length >= 3);
+  assert.ok(!(await page.evaluate(async () => (await (await caches.open("rushly-1")).keys()).map((k) => k.url))).some((u) => u.includes("/api/")), "aucune donnée gardée sur l'appareil");
+  const cdp = await ctx.newCDPSession(page);
+  const { installabilityErrors } = await cdp.send("Page.getInstallabilityErrors");
+  assert.deepEqual(installabilityErrors.filter((e) => e.errorId !== "in-incognito"), []);
+  const m = await cdp.send("Page.getAppManifest");
+  assert.deepEqual(m.errors, []);
+  await ctx.setOffline(true);
+  await page.reload();
+  await page.getByText("Pas de connexion").waitFor();
+  await ctx.setOffline(false);
+  await page.getByRole("heading", { name: "Connexion", exact: true }).waitFor({ timeout: 12000 }).catch(async (e) => { throw new Error(e.message + "\n" + (await page.locator("body").innerText())); }); // se rouvre tout seul
+  await page.goto(url + "installer");
+  await page.getByText("iPhone et iPad").waitFor();
+  await ctx.close();
+  ok("application web : installable, écran hors connexion, reprise au retour du réseau");
 }
 await browser.close();
 srv.kill();

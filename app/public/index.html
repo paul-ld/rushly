@@ -9,6 +9,7 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon-192.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Rushly" />
   <script>
@@ -16,6 +17,11 @@
       const t = q || localStorage.getItem('rush-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
       document.documentElement.dataset.theme = t;
       document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#121110' : '#f3f1ec'; })();
+  </script>
+  <script>
+    // Garde la proposition d'installation du navigateur pour le bouton « Installer l'application » (client/install.js)
+    addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.rushlyInstall = e; dispatchEvent(new Event('rushly-install')); });
+    addEventListener('appinstalled', () => { window.rushlyInstall = null; dispatchEvent(new Event('rushly-install')); });
   </script>
   <link rel="stylesheet" href="/style.css" />
 </head>

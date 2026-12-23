@@ -84,3 +84,15 @@ test("extra : écran de service de 1 h avant à 1 h après la mission, puis rall
   assert.equal(state(14), "active");
   assert.equal(state(40), null);
 });
+
+test("planning : service de nuit, prochain service", async () => {
+  const P = await import("../server/planning.js"), tom = member("Tom");
+  const [a, b] = P.shiftRange({ date: "2026-12-14", start_hm: "18:00", end_hm: "01:30" });
+  assert.equal(b - a, 7.5 * 36e5);
+  assert.equal(P.addDays("2026-12-31", 1), "2027-01-01");
+  R.run("DELETE FROM shifts WHERE member_id = ?", tom.id);
+  const add = (n, published) => R.run("INSERT INTO shifts (est_id, member_id, date, start_hm, end_hm, published) VALUES (?,?,?,'10:00','15:00',?)", est.id, tom.id, P.addDays(R.localDate(), n), published);
+  (add(1, 0), add(3, 1), add(2, 1));
+  assert.equal(P.nextShift(est.id, tom.id).date, P.addDays(R.localDate(), 2)); // le brouillon de demain reste caché
+  assert.equal(P.cell("=1+1"), "\"'=1+1\"");
+});
