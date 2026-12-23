@@ -312,5 +312,5 @@ export function seedDemo() {
   ue("INSERT INTO dispo_responses (request_id, member_id, answer, status, at) VALUES (?,?, 'yes', 'confirmed', ?)", Number(mission), le.Nadia, J - ft);
   seedFeatures(_e, le);
   console.log(`D\xE9mo pr\xEAte : \xAB Le Comptoir \xBB \xB7 service ${st.key}
-  Propri\xE9taire 06 00 00 00 01 \xB7 Manager \u202602 \xB7 Employ\xE9 (Tom, bar) \u202603 \xB7 Extra (Julien) \u202606 \xB7 RH \u202608 \xB7 PIN tablette 1234`);
+  G\xE9rant 06 00 00 00 01 \xB7 Manager \u202602 \xB7 Employ\xE9 (Tom, bar) \u202603 \xB7 Extra (Julien) \u202606 \xB7 RH \u202608 \xB7 PIN tablette 1234`);
 }
