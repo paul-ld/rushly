@@ -62,7 +62,7 @@ function AutoInput(props) {
 export const byEmail = () => store.me?.login === "email" && !getQuery().get("tel");
 export const cleanEmail = (v) => v.trim().toLowerCase();
 export const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(cleanEmail(v));
-function PhoneAndCode({ invite, name, onDone, footer }) {
+function PhoneAndCode({ invite, name, onDone, footer, password }) {
   const [mail, setMail] = useState(byEmail);
   const [country, setCountry] = useState(defaultCountry);
   const [value, setValue] = useState("");
@@ -83,13 +83,23 @@ function PhoneAndCode({ invite, name, onDone, footer }) {
     e.preventDefault();
     await run(async () => onDone(await post("/auth/verify", { ...id(sent), code, invite, name: name || undefined })));
   };
+  const [pass, setPass] = useState(null); // null : connexion par code
+  if (pass !== null)
+    return html`<form onSubmit=${async (e) => {
+      e.preventDefault();
+      await run(async () => onDone(await post("/auth/password", { ...id(phone), password: pass })));
+    }}><label class="lbl">Adresse e-mail</label><input class="input strong" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" aria-label="Adresse e-mail" value=${value} onInput=${(e) => setValue(e.target.value)} />
+      <label class="lbl">Mot de passe</label><input class="input strong" type="password" autocomplete="current-password" aria-label="Mot de passe" value=${pass} onInput=${(e) => setPass(e.target.value)} />
+      <button class="btn brand block big" style="margin-top:20px" disabled=${busy || !valid || !pass}>Se connecter</button>
+      <button type="button" class="link linkbtn" onClick=${() => setPass(null)}>Recevoir plutôt un code</button></form>`;
   if (!sent)
     return html`<form onSubmit=${send}><label class="lbl">${mail ? "Adresse e-mail" : "Numéro de téléphone"}</label>
       ${mail ? html`<input class="input strong" type="email" autocomplete="email" autocapitalize="off" spellcheck="false" aria-label="Adresse e-mail" placeholder="prenom@exemple.ch" value=${value} onInput=${(e) => setValue(e.target.value)} />`
         : html`<${PhoneInput} value=${value} onChange=${setValue} country=${country} onCountry=${setCountry} />`}
       <button class="btn brand block big" style="margin-top:20px" disabled=${busy || !valid || name === ""}>${mail ? "Recevoir un code par e-mail" : "Recevoir un code par SMS"}</button>
-      ${store.me.login === "sms" && html`<button type="button" class="link" style="background:none;border:0;cursor:pointer;margin-top:12px" onClick=${() => (setMail(!mail), setValue(""))}>${mail ? "Utiliser mon numéro de téléphone" : "Utiliser mon adresse e-mail"}</button>`}
-      <div class="s" style="margin-top:14px">${mail ? "Votre adresse" : "Votre numéro"} sert uniquement à vous connecter. Aucun mot de passe à retenir.</div>${footer}</form>`;
+      ${store.me.login === "sms" && html`<button type="button" class="link linkbtn" onClick=${() => (setMail(!mail), setValue(""))}>${mail ? "Utiliser mon numéro de téléphone" : "Utiliser mon adresse e-mail"}</button>`}
+      ${password && mail && html`<button type="button" class="link linkbtn" onClick=${() => setPass("")}>Se connecter avec un mot de passe</button>`}
+      <div class="s" style="margin-top:14px">${mail ? "Votre adresse" : "Votre numéro"} sert uniquement à vous connecter. Aucun mot de passe obligatoire.</div>${footer}</form>`;
   return html`<form onSubmit=${verify}><label class="lbl">Code reçu ${sent.includes("@") ? "à" : "au"} ${sent}</label>
       <${AutoInput} class="input strong code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Code à 6 chiffres" value=${code} onInput=${(e) => setCode(e.target.value.replace(/\D/g, ""))} />
       ${sent.includes("@") && html`<div class="s" style="margin-top:8px">Rien reçu ? Regardez aussi dans les courriers indésirables.</div>`}
@@ -101,7 +111,7 @@ function PhoneAndCode({ invite, name, onDone, footer }) {
 export function Login() {
   return html`<div class="app nonav"><div style="margin:40px 0 28px"><div class="kicker" style="font-size:15px">Rushly</div><h1>Connexion</h1>
       <div class="sub">Le service, sans papier ni groupe WhatsApp.</div></div>
-    <${PhoneAndCode} onDone=${async (r) => {
+    <${PhoneAndCode} password onDone=${async (r) => {
       if (r.needsSetup) toast("Vous n'avez pas encore d'équipe : terminons votre compte");
       await refreshMe();
       go(r.needsSetup ? "/inscription" : r.needsName ? "/moi?nom=1" : "/");
@@ -116,13 +126,26 @@ const ROLES = {
   employe: { role: "employee", icon: "user", label: "Employé", sub: "Je travaille dans l'équipe" },
   extra: { role: "extra", icon: "calendar", label: "Extra", sub: "Je fais des missions ponctuelles" },
 };
-const PLANS = {
-  essentiel: { label: "Essentiel", price: 39, points: ["Tâches et checklists", "Incidents et passation", "Infos du jour, points et congés"] },
-  pro: { label: "Pro", price: 69, points: ["Tout l'Essentiel", "Pointage et heures sup", "Hygiène HACCP et export PDF", "Extras : dossiers, vivier, demandes"] },
+export const PLANS = {
+  essentiel: { label: "Essentiel", sub: "Tout le service", price: { CH: 49, FR: 39 }, points: ["Tâches et checklists", "Incidents et suivi", "Passation entre services", "Infos du jour et historique", "Pointage PIN et validation des heures", "Export des heures du mois", "Jusqu'à 15 salariés"] },
+  pro: { label: "Service", sub: "Service + extras + hygiène", price: { CH: 69, FR: 59 }, points: ["Tout Essentiel", "Vivier d'extras et « Qui est dispo ? »", "Appli extra et documents", "Alertes d'expiration", "Relevés de températures", "Réception des marchandises", "Salariés et extras illimités"] },
 };
+const payCountry = () => (defaultCountry().id === "CH" ? "CH" : "FR");
+// Choix du pays, de la période et de l'offre : inscription et page Abonnement
+export function PlanPicker({ value, onChange }) {
+  const { plan, period, country } = value, set = (k) => (v) => onChange({ ...value, [k]: v });
+  return html`<${Segmented} value=${country} onChange=${set("country")} options=${[{ v: "CH", l: "Suisse · CHF" }, { v: "FR", l: "France · €" }]} />
+    <${Segmented} value=${period} onChange=${set("period")} options=${[{ v: "month", l: "Mensuel" }, { v: "year", l: "Annuel · 2 mois offerts" }]} />
+    ${Object.entries(PLANS).map(([id, p]) => html`<button class="card plan ${plan === id ? "on" : ""}" aria-pressed=${plan === id} onClick=${() => set("plan")(id)}>
+      ${id === "pro" && html`<span class="plan-tag">Le plus complet</span>`}
+      <div class="plan-h"><h3>${p.label}</h3><b>${p.price[country] * (period === "year" ? 10 : 1)} ${country === "CH" ? "CHF" : "€"}</b></div>
+      <div class="plan-h s"><span>${p.sub}</span><span>${country === "CH" ? "hors TVA" : "HT"} / ${period === "year" ? "an" : "mois"}</span></div>
+      <ul>${p.points.map((x) => html`<li>${x}</li>`)}</ul></button>`)}
+    <div class="s" style="margin:4px 2px 14px">Prix par établissement. Plusieurs sites ? −20 % à partir du 2e établissement.</div>`;
+}
 // Le brouillon survit à un rechargement (retour depuis l'application SMS sur certains téléphones)
 const KEY = "rush-signup";
-let draft = { plan: "pro", period: "month", name: "", estName: "", address: "", invite: "" };
+let draft = { plan: "pro", period: "month", country: "", name: "", estName: "", address: "", invite: "" };
 try {
   draft = { ...draft, ...JSON.parse(sessionStorage.getItem(KEY)) };
 } catch {}
@@ -132,7 +155,7 @@ const save = (d) => {
 };
 const clear = () => {
   sessionStorage.removeItem(KEY);
-  draft = { plan: "pro", period: "month", name: "", estName: "", address: "", invite: "" };
+  draft = { plan: "pro", period: "month", country: "", name: "", estName: "", address: "", invite: "" };
 };
 export const inviteToken = (text) => /rejoindre\/([\w-]+)/.exec(text)?.[1] || (/^[\w-]{12,}$/.test(text.trim()) ? text.trim() : "");
 
@@ -164,16 +187,16 @@ export function SignUp({ path }) {
         }
       }} /><//>`;
   if (r.create && step !== "equipe") {
-    const q = PLANS[getQuery().get("offre")] && getQuery().get("offre");
+    const q = PLANS[getQuery().get("offre")] && getQuery().get("offre"), pays = getQuery().get("pays");
     return html`<${Page} step=${2} of=${logged ? 4 : 5} back="/inscription" title="Votre équipe est-elle déjà sur Rushly ?">
-      <${Choice} icon="plus" t="Non, je crée mon établissement" s="30 jours d'essai gratuit, sans carte bancaire" onClick=${() => (q && save({ plan: q }), go(`${base}/tarif`))} />
+      <${Choice} icon="plus" t="Non, je crée mon établissement" s="Choisissez votre offre, puis invitez l'équipe" onClick=${() => (q && save({ plan: q }), ["CH", "FR"].includes(pays) && save({ country: pays }), go(`${base}/${store.me.user?.free ? "etablissement" : "tarif"}`))} />
       <${Choice} icon="users" t="Oui, je rejoins une équipe" s="Avec le lien envoyé par l'équipe" onClick=${() => go(`${base}/equipe`)} /><//>`;
   }
   return html`<${TeamStep} r=${r} back=${r.create ? base : "/inscription"} />`;
 }
 
 const create = async () => {
-  await post("/setup", { name: draft.name, estName: draft.estName, address: draft.address, plan: draft.plan, period: draft.period });
+  await post("/setup", { name: draft.name, estName: draft.estName, address: draft.address, plan: draft.plan, period: draft.period, country: draft.country || payCountry() });
   clear();
   await refreshMe();
   go("/");
@@ -207,20 +230,17 @@ function InvitePreview({ token, chosen }) {
 }
 
 function PlanStep({ base }) {
-  const [plan, setPlan] = useState(draft.plan), [period, setPeriod] = useState(draft.period);
-  return html`<${Page} step=${3} of=${store.me.user ? 4 : 5} back=${base} title="Votre offre" sub="30 jours d'essai gratuit avec toutes les fonctions Pro. Rien à payer aujourd'hui, et vous pourrez changer d'offre.">
-    <${Segmented} value=${period} onChange=${setPeriod} options=${[{ v: "month", l: "Mensuel" }, { v: "year", l: "Annuel · 2 mois offerts" }]} />
-    ${Object.entries(PLANS).map(([id, p]) => html`<button class="card plan ${plan === id ? "on" : ""}" aria-pressed=${plan === id} onClick=${() => setPlan(id)}>
-      <div class="plan-h"><h3>${p.label}</h3><b>${period === "year" ? p.price * 10 : p.price} €<small> HT / ${period === "year" ? "an" : "mois"}</small></b></div>
-      <ul>${p.points.map((x) => html`<li>${x}</li>`)}</ul></button>`)}
-    <button class="btn brand block big" style="margin-top:8px" onClick=${() => (save({ plan, period }), go(`${base}/etablissement`))}>Continuer avec ${PLANS[plan].label}</button><//>`;
+  const [v, setV] = useState({ plan: draft.plan, period: draft.period, country: draft.country || payCountry() });
+  return html`<${Page} step=${3} of=${store.me.user ? 4 : 5} back=${base} title="Votre offre" sub="Vous réglez à la fin, une fois votre établissement créé.">
+    <${PlanPicker} value=${v} onChange=${setV} />
+    <button class="btn brand block big" style="margin-top:8px" onClick=${() => (save(v), go(`${base}/etablissement`))}>Continuer avec ${PLANS[v.plan].label}</button><//>`;
 }
 
 function EstStep({ base, logged, r }) {
   const [f, setF] = useState({ name: draft.name || store.me.user?.name || "", estName: draft.estName, address: draft.address });
   const [busy, run] = useAction();
   const set = (k) => (v) => setF({ ...f, [k]: v });
-  return html`<${Page} step=${4} of=${logged ? 4 : 5} back=${`${base}/tarif`} title="Votre établissement" sub=${r.role === "manager" ? "Vous en aurez la gestion complète, et vous pourrez inviter le gérant ensuite." : "Vous inviterez votre équipe juste après."}>
+  return html`<${Page} step=${4} of=${logged ? 4 : 5} back=${store.me.user?.free ? base : `${base}/tarif`} title="Votre établissement" sub=${r.role === "manager" ? "Vous en aurez la gestion complète, et vous pourrez inviter le gérant ensuite." : "Vous inviterez votre équipe juste après."}>
     <form onSubmit=${async (e) => {
       e.preventDefault();
       save({ ...f, name: f.name.trim(), estName: f.estName.trim() });
@@ -270,4 +290,52 @@ export function StartCard({ staff }) {
     ${pin !== null && html`<${Sheet} onClose=${() => setPin(null)}><h3>Votre code PIN</h3><div class="s">4 chiffres, pour pointer sur la tablette de l'établissement.</div>
       <${AutoInput} class="input strong code" style="margin-top:14px" type="password" inputmode="numeric" maxlength="4" aria-label="Nouveau code PIN" value=${pin} onInput=${(e) => setPin(e.target.value.replace(/\D/g, ""))} />
       <button class="btn brand block big" style="margin-top:14px" disabled=${busy || pin.length !== 4} onClick=${async () => (await run(() => post("/me/pin", { pin }), "Code PIN enregistré")) && (setPin(null), refreshMe())}>Enregistrer</button><//>`}</div>`;
+}
+
+/* ---------------------------------------------------------------- Abonnement */
+export function Billing({ header }) {
+  const me = store.me, est = me.est, owner = me.member.role === "owner";
+  const live = ["active", "trialing", "past_due", "free"].includes(est.sub_status);
+  const [v, setV] = useState({ plan: est.wanted_plan === "essentiel" ? "essentiel" : "pro", period: est.wanted_period === "year" ? "year" : "month", country: est.country === "FR" ? "FR" : "CH" });
+  const [wait, setWait] = useState(() => !!getQuery().get("ok") && !live);
+  const [busy, run] = useAction();
+  // Retour de Whop : l'activation arrive par webhook, en général en quelques secondes
+  useEffect(() => {
+    if (!wait) return;
+    let n = 0;
+    const t = setInterval(async () => {
+      await refreshMe().catch(() => {});
+      if (store.me.est.sub_status === "active") (clearInterval(t), toast("Abonnement activé, merci !"), go("/"));
+      else if (++n >= 20) (clearInterval(t), setWait(false));
+    }, 3000);
+    return () => clearInterval(t);
+  }, [wait]);
+  const status = { active: "Abonnement actif", trialing: "Abonnement actif", past_due: "Paiement en retard", canceled: "Abonnement résilié", free: "Compte offert, sans abonnement", unpaid: "Pas encore d'abonnement" }[est.sub_status]
+    || (est.plan ? "Accès ouvert" : "Pas d'abonnement actif");
+  const open = async (path, body) => {
+    const r = await run(() => post(path, body));
+    if (r?.url) location.href = r.url;
+  };
+  const contact = me.contact && html`<a class="btn block" style="margin-top:12px" href=${`mailto:${me.contact}?subject=Abonnement%20Rushly`}>Nous écrire</a>`;
+  const p = PLANS[est.plan === "essentiel" ? "essentiel" : "pro"];
+  return html`${header(status)}
+    ${wait ? html`<div class="card"><h3>Merci !</h3><div class="s" style="margin-top:6px">Nous vérifions votre paiement et ouvrons votre établissement, cela prend quelques secondes…</div></div>`
+      : live ? html`<div class="card"><h3>Offre ${p.label}</h3><ul class="s" style="padding-left:18px;margin:8px 0 0">${p.points.map((x) => html`<li>${x}</li>`)}</ul></div>
+        ${owner && est.sub_status !== "free" && html`<button class="btn block" disabled=${busy} onClick=${() => open("/billing/portal")}><${Icon} n="card" />Gérer le paiement et les factures</button>
+          <div class="s" style="margin-top:12px">Pour changer d'offre, écrivez-nous : vous ne paierez pas deux abonnements.</div>${contact}`}`
+      : !owner ? html`<div class="note">L'établissement n'a pas d'abonnement actif. Prévenez le gérant.</div>`
+      : html`<div class="note" style="margin-bottom:12px">${est.sub_status === "unpaid" ? `« ${est.name} » est créé. Réglez votre offre pour ouvrir l'application à toute l'équipe.` : "Choisissez une offre pour continuer. Vos données sont conservées."}</div>
+        <${PlanPicker} value=${v} onChange=${setV} />
+        ${me.billing ? html`<button class="btn brand block big" disabled=${busy} onClick=${() => open("/billing/checkout", v)}>Payer l'offre ${PLANS[v.plan].label}</button>`
+          : html`<div class="card"><div class="t">Le paiement en ligne sera bientôt disponible</div><div class="s" style="margin-top:4px">Votre établissement est enregistré : il s'ouvrira dès le premier paiement.</div></div>${contact}`}`}`;
+}
+
+export function PasswordCard() {
+  const [pass, setPass] = useState(""), [busy, run] = useAction();
+  return html`<form class="card" onSubmit=${async (e) => {
+    e.preventDefault();
+    if (await run(() => post("/me/password", { password: pass }), "Mot de passe enregistré")) (setPass(""), refreshMe());
+  }}><label class="lbl" style="margin-top:0">Mot de passe · ${store.me.user.has_password ? "défini" : "facultatif"}</label>
+    <div style="display:flex;gap:8px"><input class="input" type="password" autocomplete="new-password" placeholder="8 caractères au moins" aria-label="Nouveau mot de passe" value=${pass} onInput=${(e) => setPass(e.target.value)} />
+      <button class="btn dark" disabled=${busy || pass.length < 8}>OK</button></div></form>`;
 }

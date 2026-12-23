@@ -275,7 +275,7 @@ export function routesFeatures(app) {
 
   // Heures supplémentaires (managers)
   app.get("/api/overtime", (req, res) => {
-    need(req, MANAGERS, { pro: true });
+    need(req, MANAGERS);
     const from = isoDay(req.query.from) ? dayStart(req.query.from) : monthStart();
     const to = isoDay(req.query.to) ? dayStart(req.query.to) + DAY : Date.now();
     res.json({ from, to, rows: overtime(req.est, from, to), warn_h: S(req.est).overtime_warn_h, alert_h: S(req.est).overtime_alert_h });
@@ -283,7 +283,7 @@ export function routesFeatures(app) {
 
   // Jours avec des heures, pour marquer le calendrier
   app.get("/api/punches/days", (req, res) => {
-    const me = need(req, [], { pro: true });
+    const me = need(req, []);
     const month = /^\d{4}-\d\d$/.test(req.query.month || "") ? req.query.month : monthOf();
     const [a, b] = monthRange(month);
     const mine = req.query.scope !== "team" || !MANAGERS.includes(me.role);
@@ -298,7 +298,7 @@ export function routesFeatures(app) {
 
   // Mes heures (chaque personne)
   app.get("/api/punches/mine", (req, res) => {
-    const me = need(req, [], { pro: true });
+    const me = need(req, []);
     const from = isoDay(req.query.from) ? dayStart(req.query.from) : weekStart(Date.now());
     const to = isoDay(req.query.to) ? dayStart(req.query.to) + DAY : Date.now() + DAY;
     const rows = all(

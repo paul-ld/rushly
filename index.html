@@ -78,6 +78,10 @@ section { padding-block: clamp(72px, 9vw, 128px); }
 .prices article { display: flex; flex-direction: column; padding: 30px; border: 1px solid var(--line); border-radius: 22px; } .prices .pro { background: var(--ember); color: #fff; border-color: var(--ember); }
 .prices strong { display: block; margin-top: 14px; font-size: 46px; letter-spacing: -.03em; line-height: 1.1; } .prices small { font-size: 16px; font-weight: 500; letter-spacing: 0; color: var(--muted); } .pro small { color: var(--soft); }
 .prices ul { margin: 24px 0 28px; } .prices li { padding: 9px 0; border-top: 1px solid var(--line); } .pro li { border-color: #6b5147; } .prices .btn { margin-top: auto; } .prices .btn.line { color: var(--ink); } .prices .btn.line:hover { background: var(--paper); }
+.price-top { display: flex; flex-wrap: wrap; gap: 20px; justify-content: space-between; align-items: end; } .pays { display: flex; padding: 4px; border-radius: 14px; background: var(--paper); } .pays button { border: 0; background: none; font: inherit; font-weight: 650; color: var(--muted); padding: 11px 18px; min-height: 44px; border-radius: 11px; cursor: pointer; } .pays [aria-pressed=true] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px #0002; }
+.prices { grid-template-columns: 1fr 1fr; max-width: 960px; margin-inline: auto; } .prices p { color: var(--muted); } .prices .pro p { color: var(--soft); } .prices i { font-style: normal; font-size: 22px; letter-spacing: 0; } .prices .pro { position: relative; } .prices em { position: absolute; top: -14px; right: 24px; padding: 5px 14px; border-radius: 99px; background: var(--brand); color: #fff; font: 700 13px/1.4 inherit; font-family: inherit; font-style: normal; } .prices .pro > b { margin-top: 22px; } .prices .pro > b + ul { margin-top: 10px; }
+.extra { padding: 18px 24px; border-radius: 18px; background: var(--paper); color: var(--muted); } .extra b { display: block; color: var(--ink); } .extra sup { font-size: .7em; line-height: 0; }
+@media (max-width: 760px) { .prices { grid-template-columns: 1fr; } }
 
 #questions { background: var(--paper); } #questions .split { grid-template-columns: 1fr 1.5fr; align-items: start; }
 details { border-bottom: 1px solid #cfc8bc; } summary { display: flex; justify-content: space-between; gap: 20px; padding: 22px 0; font-size: 20px; font-weight: 650; line-height: 1.3; cursor: pointer; list-style: none; } summary::-webkit-details-marker { display: none; } summary::after { content: "+"; font-size: 28px; line-height: .9; color: var(--brand); } details[open] summary::after { content: "−"; } details p { padding-bottom: 24px; color: var(--muted); max-width: 62ch; }
@@ -108,8 +112,7 @@ footer { padding: 88px 0 40px; } footer .in { display: grid; grid-template-colum
   <div class="split">
     <h1>Tout le service, du briefing à la fermeture</h1>
     <div><p>Checklists, incidents, passation, hygiène, pointage et extras : toute l'équipe du restaurant travaille dans la même application, sans papier ni groupe WhatsApp.</p>
-      <div class="btns"><a class="btn" href="https://app.rushly.ch/inscription">Créer un compte</a><a class="btn line" href="demo/">Essayer la démo</a></div>
-      <small>30 jours d'essai gratuit, sans carte bancaire.</small></div>
+      <div class="btns"><a class="btn" href="https://app.rushly.ch/inscription">Créer un compte</a><a class="btn line" href="demo/">Essayer la démo</a></div></div>
   </div>
 
   <div data-tabs>
@@ -139,7 +142,7 @@ footer { padding: 88px 0 40px; } footer .in { display: grid; grid-template-colum
     <a class="tile t4" href="demo/#/conges"><img class="shot" loading="lazy" src="img/c-conges.webp" width="686" height="398" alt="Demande de récupération avec les boutons Refuser et Accepter"><div><h3>Des congés réglés en deux touches</h3><p>L'employé demande, le manager répond, les récups sont déduites.</p><span class="go">Voir les congés</span></div></a>
     <a class="tile t5" href="demo/#/heures"><img class="shot" loading="lazy" src="img/c-calendrier.webp" width="686" height="836" alt="Calendrier de décembre, jours travaillés marqués d'un point vert"><div><h3>Les heures, sur un calendrier</h3><p>Touchez un jour ou une période : le total s'affiche.</p><span class="go">Voir les heures</span></div></a>
   </div>
-  <ul class="facts"><li><b>3 touches</b>pour signaler un incident</li><li><b>5 rôles</b>chacun voit ce qui le concerne</li><li><b>1 code PIN</b>pour pointer sur la tablette</li><li><b>30 jours</b>d'essai Pro, sans carte bancaire</li></ul>
+  <ul class="facts"><li><b>3 touches</b>pour signaler un incident</li><li><b>5 rôles</b>chacun voit ce qui le concerne</li><li><b>1 code PIN</b>pour pointer sur la tablette</li><li><b>2 pays</b>Suisse et France, en CHF ou en euros</li></ul>
 </div></section>
 
 <section id="roles"><div class="w">
@@ -176,11 +179,12 @@ footer { padding: 88px 0 40px; } footer .in { display: grid; grid-template-colum
 </div></section>
 
 <section id="tarifs"><div class="w">
-  <h2>Un prix par établissement</h2><p class="lead" style="margin-top:18px">30 jours d'essai de l'offre Pro, sans carte bancaire. Deux mois offerts avec l'engagement annuel.</p>
+  <div class="price-top"><h2>Un prix par établissement</h2>
+    <div class="pays" role="group" aria-label="Pays"><button type="button" data-pays="CH" aria-pressed="true">Suisse · CHF</button><button type="button" data-pays="FR" aria-pressed="false">France · €</button></div></div>
   <div class="prices">
-    <article><h3>Essentiel</h3><strong>39 € <small>HT / mois</small></strong><ul><li>Tâches et checklists</li><li>Incidents et passation</li><li>Infos du jour</li><li>Points et classement</li><li>Demandes de congés</li><li>Historique et notifications</li></ul><a class="btn line" href="https://app.rushly.ch/inscription/gerant?offre=essentiel">Choisir Essentiel</a></article>
-    <article class="pro"><h3>Pro</h3><strong>69 € <small>HT / mois</small></strong><ul><li>Tout l'Essentiel</li><li>Pointage tablette et téléphone</li><li>Heures sup en couleur</li><li>Hygiène HACCP et export PDF</li><li>Extras : dossiers, vivier, demandes</li></ul><a class="btn" href="https://app.rushly.ch/inscription/gerant?offre=pro">Choisir Pro</a></article>
-    <article><h3>Groupe</h3><strong>Sur devis</strong><ul><li>Tout le Pro</li><li>Plusieurs établissements</li><li>Accompagnement</li></ul><a class="btn line" href="demo/">Essayer la démo</a></article>
+    <article><h3>Essentiel</h3><p>Tout le service</p><strong><span data-ch="49" data-fr="39">49</span> <i data-ch="CHF" data-fr="€">CHF</i></strong><small data-ch="hors TVA / mois / établissement" data-fr="HT / mois / établissement">hors TVA / mois / établissement</small><ul><li>Tâches et checklists</li><li>Incidents et suivi</li><li>Passation entre services</li><li>Infos du jour et historique</li><li>Pointage PIN et validation des heures</li><li>Export des heures du mois</li><li>Jusqu'à 15 salariés</li></ul><a class="btn line" data-offre="essentiel" href="https://app.rushly.ch/inscription/gerant?offre=essentiel&amp;pays=CH">Choisir Essentiel</a></article>
+    <article class="pro"><em>Le plus complet</em><h3>Service</h3><p>Service + extras + hygiène</p><strong><span data-ch="69" data-fr="59">69</span> <i data-ch="CHF" data-fr="€">CHF</i></strong><small data-ch="hors TVA / mois / établissement" data-fr="HT / mois / établissement">hors TVA / mois / établissement</small><b>Tout Essentiel, plus :</b><ul><li>Vivier d'extras et «&nbsp;Qui est dispo&nbsp;?&nbsp;»</li><li>Appli extra et documents</li><li>Alertes d'expiration</li><li>Relevés de températures</li><li>Réception des marchandises</li><li>Salariés et extras illimités</li></ul><a class="btn" data-offre="pro" href="https://app.rushly.ch/inscription/gerant?offre=pro&amp;pays=CH">Choisir Service</a></article>
+    <div class="extra"><b>Plusieurs sites ?</b>−20 % à partir du 2<sup>e</sup> établissement</div><div class="extra"><b>Paiement annuel</b>2 mois offerts</div>
   </div>
 </div></section>
 
@@ -225,6 +229,14 @@ footer { padding: 88px 0 40px; } footer .in { display: grid; grid-template-colum
       };
     });
   }
+  // Tarifs : France ou Suisse, selon le fuseau horaire, puis au choix
+  const pays = (p) => {
+    for (const b of document.querySelectorAll("[data-pays]")) b.setAttribute("aria-pressed", b.dataset.pays === p);
+    for (const e of document.querySelectorAll("[data-ch]")) e.textContent = e.dataset[p.toLowerCase()];
+    for (const a of document.querySelectorAll("[data-offre]")) a.href = `https://app.rushly.ch/inscription/gerant?offre=${a.dataset.offre}&pays=${p}`;
+  };
+  for (const b of document.querySelectorAll("[data-pays]")) b.onclick = () => pays(b.dataset.pays);
+  if (Intl.DateTimeFormat().resolvedOptions().timeZone === "Europe/Paris") pays("FR");
 }
 </script>
 </body>

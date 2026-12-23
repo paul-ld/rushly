@@ -38,7 +38,8 @@ try {
   $add('Connexion à la base MySQL', false, 'vérifiez DB_HOST, DB_NAME, DB_USER et DB_PASS dans config.php');
 }
 $add('Codes de connexion', true, config('TWILIO_SID') ? 'par SMS (Twilio)' : 'par e-mail, envoyés depuis ' . mailFrom());
-$add('Paiement (Stripe)', true, config('STRIPE_SECRET_KEY') ? 'configuré' : 'non configuré');
+$plans = count(array_filter((array) config('WHOP_PLANS', [])));
+$add('Paiement (Whop)', true, config('WHOP_API_KEY') ? "configuré, $plans tarifs sur 8, webhook " . (config('WHOP_WEBHOOK_SECRET') ? 'configuré' : 'manquant') : 'non configuré');
 $allOk = !array_filter($rows, fn($r) => !$r[1]);
 ?><!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Rushly · vérification</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;max-width:720px;margin:32px auto;padding:0 16px;color:#1a1a1a}td{padding:6px 8px;border-bottom:1px solid #eee;vertical-align:top}.ok{color:#15803d}.ko{color:#b91c1c;font-weight:600}.d{color:#666;font-size:13px}</style></head><body>

@@ -20,13 +20,24 @@ return [
   'TWILIO_TOKEN' => '',
   'TWILIO_FROM' => '',              // numéro ou nom d'expéditeur
 
-  // Paiement (Stripe), facultatif
-  'STRIPE_SECRET_KEY' => '',
-  'STRIPE_WEBHOOK_SECRET' => '',    // webhook vers https://app.rushly.ch/api/stripe/webhook
-  'STRIPE_PRICE_ESSENTIEL' => '',
-  'STRIPE_PRICE_PRO' => '',
-  'STRIPE_PRICE_ESSENTIEL_YEAR' => '',
-  'STRIPE_PRICE_PRO_YEAR' => '',
+  // Paiement (Whop) : tableau de bord Whop > Developer
+  'WHOP_API_KEY' => '',             // clé API de l'entreprise
+  'WHOP_WEBHOOK_SECRET' => '',      // ws_… ; webhook vers https://app.rushly.ch/api/whop/webhook
+  'WHOP_COMPANY_ID' => '',          // biz_…
+  'WHOP_PROMO_MULTI' => '',         // code promo de -20 % appliqué dès le 2e établissement
+  'WHOP_PLANS' => [                 // identifiants plan_… des 8 tarifs
+    'CH_ESSENTIEL_MOIS' => '',      // 49 CHF
+    'CH_ESSENTIEL_AN' => '',        // 490 CHF
+    'CH_SERVICE_MOIS' => '',        // 69 CHF
+    'CH_SERVICE_AN' => '',          // 690 CHF
+    'FR_ESSENTIEL_MOIS' => '',      // 39 €
+    'FR_ESSENTIEL_AN' => '',        // 390 €
+    'FR_SERVICE_MOIS' => '',        // 59 €
+    'FR_SERVICE_AN' => '',          // 590 €
+  ],
+
+  // Comptes gratuits à vie : 'adresse e-mail' => 'empreinte du mot de passe' (password_hash, jamais le mot de passe lui-même)
+  'FREE_ACCOUNTS' => [],
 
   // Notifications push : adresse de contact donnée aux services de notification
   'VAPID_SUBJECT' => 'mailto:contact@rushly.ch',

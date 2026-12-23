@@ -39,6 +39,7 @@ function lazy_tick(bool $force = false): bool {
     $last = (int) (get("SELECT v FROM kv WHERE k = 'tick_at'")['v'] ?? 0);
     if (!$force && $t - $last < 60000) return false;
     run("REPLACE INTO kv (k, v) VALUES ('tick_at', ?)", (string) $t);
+    seedFreeAccounts();
     tick($t);
     push_flush();
     return true;
@@ -72,7 +73,7 @@ function handle_request(): void {
       $req->rawBody = in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true) ? (string) file_get_contents('php://input') : '';
       if (strlen($req->rawBody) > 16 * 1024 * 1024) fail(413, 'Fichier trop lourd');
       $req->body = [];
-      if ($path !== '/api/stripe/webhook' && $req->rawBody !== '' && str_contains($req->headers['content-type'] ?? '', 'json')) {
+      if ($path !== '/api/whop/webhook' && $req->rawBody !== '' && str_contains($req->headers['content-type'] ?? '', 'json')) {
         $b = json_decode($req->rawBody, true);
         if (!is_array($b) && json_last_error() !== JSON_ERROR_NONE) fail(400, 'Requête invalide');
         $req->body = is_array($b) ? $b : [];

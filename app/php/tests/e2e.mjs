@@ -3,11 +3,12 @@
 //     de l'établissement, checklist trop rapide refusée, demande de congés.
 //  B. Démo « Le Comptoir » importée : chaque écran de l'application pour chaque rôle, sans erreur.
 //
-//     (le config.php de ce site doit avoir MAIL_FROM = log)
+//     (le config.php de ce site doit avoir MAIL_FROM = log et WHOP_WEBHOOK_SECRET = ws_test)
 //   E2E_URL=http://localhost:8090 E2E_DATA=/srv/ovhhome/rushly-data node php/tests/e2e.mjs
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright");
 import { spawn, execFileSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -50,10 +51,21 @@ if (process.env.E2E_URL) {
   await page.getByLabel("Nom de l'établissement").fill("Chez Paul");
   await page.getByRole("button", { name: "Continuer" }).click();
   await enterCode(page, email);
+  await page.getByText("Réglez votre offre").waitFor();
+  assert.equal(await page.title(), "Abonnement · Chez Paul · Rushly");
+  assert.ok(await page.getByText("49 CHF").isVisible());
+  const est = (await page.evaluate(() => fetch("/api/me").then((r) => r.json()))).est;
+  assert.equal(est.plan, null); assert.equal(est.wanted_plan, "essentiel"); assert.equal(est.country, "CH");
+  // Retour du paiement : le webhook signé de Whop ouvre l'établissement
+  await page.goto(URL + "/?paye=1");
+  await page.getByText("Nous vérifions votre paiement").waitFor();
+  const evt = JSON.stringify({ type: "membership.activated", data: { id: "mem_" + est.id, metadata: { est_id: String(est.id), plan: "pro" } } }), ts = String(Math.floor(Date.now() / 1000));
+  const sig = crypto.createHmac("sha256", process.env.E2E_WHOP || "ws_test").update(`msg_e2e.${ts}.${evt}`).digest("base64");
+  const hook = await ctx.request.post(URL + "/api/whop/webhook", { data: Buffer.from(evt), headers: { "Content-Type": "application/json", "webhook-id": "msg_e2e", "webhook-timestamp": ts, "webhook-signature": "v1," + sig } });
+  assert.equal(hook.status(), 200);
   await page.getByText("Pour bien démarrer").waitFor();
   await page.getByText("Checklists du service").waitFor();
-  assert.equal((await page.evaluate(() => fetch("/api/me").then((r) => r.json()))).est.wanted_plan, "essentiel");
-  ok("compte gérant : rôle, offre, établissement, code par e-mail");
+  ok("compte gérant : rôle, offre, établissement, code par e-mail, paiement");
   // Un extra colle le lien de l'équipe ; un inconnu qui se connecte est guidé vers l'inscription
   const link = (await page.evaluate(() => fetch("/api/team/invite", { method: "POST", headers: { "X-Rush": "1", "Content-Type": "application/json" }, body: JSON.stringify({ role: "extra", post: "Salle" }) }).then((r) => r.json()))).link;
   {

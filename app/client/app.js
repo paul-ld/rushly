@@ -1,6 +1,6 @@
 // Rushly : application (Preact + htm intégrés).
 // Fichier reconstruit depuis la version compilée : les noms courts viennent de la minification.
-import { Login, SignUp, Join, StartCard, PhoneInput, defaultCountry, fullPhone, phoneOk, emailOk, cleanEmail } from "./signup.js";
+import { Login, SignUp, Join, StartCard, PhoneInput, defaultCountry, fullPhone, phoneOk, emailOk, cleanEmail, Billing, PasswordCard } from "./signup.js";
 import {
   HoursPage, MyHoursPage, LeavesPage, LeaderboardPage, HomeExtras, PaceBanner, paceBlocked, durationHint, MIN_OPTIONS, minLabel,
   pointsToast, OtBadge,
@@ -784,6 +784,7 @@ function hn() {
   return ((go = e), t && _`<div class="toast ${t.err ? "err" : ""}" role="status">${t.msg}</div>`);
 }
 // Adresses publiques sans « # » (Google, liens de la page de présentation) : /inscription/extra devient #/inscription/extra
+if (new URLSearchParams(location.search).get("paye")) history.replaceState(null, "", "/#/abonnement?ok=1"); // retour du paiement Whop
 if (/^\/(inscription|connexion|rejoindre)(\/|$)/.test(location.pathname) && !location.hash)
   history.replaceState(null, "", "/#" + location.pathname + location.search);
 function fd() {
@@ -1270,7 +1271,7 @@ function Mr() {
       <div class="grow">
         <div class="kicker">Rushly · ${Ue(c)}</div>
         <h1>${kr(e.service)}</h1>
-        <div class="meta"><span><${N} n="clock" s=${16} />Fin à ${z(e.service.end)}</span>${Gn(t) && _`<span><${N} n="users" s=${16} />${e.present} / ${e.staff} présents</span>`}</div>
+        <div class="meta"><span><${N} n="clock" s=${16} />Fin à ${z(e.service.end)}</span>${_`<span><${N} n="users" s=${16} />${e.present} / ${e.staff} présents</span>`}</div>
       </div>
       <${at} name=${t.member.name} href=${o ? "#/menu" : "#/moi"} dot=${t.unread || null} />
     </div>
@@ -2486,7 +2487,7 @@ function Qd() {
     u = t.est.settings.posts || ["Bar", "Salle", "Cuisine", "Plonge"],
     f = t.member.role === "owner",
     T = Ke(t),
-    { data: ov } = Z(T && Gn(t) ? "/overtime" : null),
+    { data: ov } = Z(T ? "/overtime" : null),
     ovOf = Object.fromEntries((ov?.rows || []).map((y) => [y.member_id, y]));
   if (!e) return tt(e, n, i);
   let h = f ? ["employee", "extra", "manager", "hr", "owner"] : ["employee", "extra"],
@@ -3285,7 +3286,7 @@ function No() {
         [o]: c.target.value,
       });
   return _`<div class="app nonav">
-    <${q} kicker="Bienvenue" title="Votre établissement" sub="30 jours d'essai gratuit de l'offre Pro, sans carte bancaire." />
+    <${q} kicker="Bienvenue" title="Votre établissement" sub="Chaque établissement a son abonnement : −20 % à partir du 2e." />
     <label class="lbl">Votre prénom et nom</label><input class="input" value=${e.name} onInput=${r("name")} autocomplete="name" />
     <label class="lbl">Nom de l'établissement</label><input class="input strong" value=${e.estName} onInput=${r("estName")} placeholder="Le Comptoir" />
     <label class="lbl">Adresse</label><input class="input" value=${e.address} onInput=${r("address")} placeholder="12 rue de la Paix, Lyon" autocomplete="street-address" />
@@ -3315,14 +3316,14 @@ function Jd() {
         ((location.hash = "#/"), location.reload());
     };
   return _`
-    <${q} backTo="/" title=${t.est.name} sub=${`${ht[t.member.role]} \xB7 offre ${t.est.plan === "pro" ? "Pro" : "Essentiel"}${t.est.sub_status === "trial" ? ` \xB7 essai jusqu'au ${Ue(t.est.trial_ends)}` : ""}`} />
+    <${q} backTo="/" title=${t.est.name} sub=${`${ht[t.member.role]} \xB7 offre ${t.est.plan === "pro" ? "Service" : "Essentiel"}`} />
     <div class="grid2">
       ${e && s("#/hygiene", "thermo", "Hygi\xE8ne", "brand")}
       ${s("#/equipe", "users", "\xC9quipe", "blue")}
       ${s("#/infos", "info", "Infos du jour", "green")}
       ${s("#/modeles", "list", "Checklists")}
-      ${e && s("#/depointages", "clock", "D\xE9pointages")}
-      ${e && s("#/heures", "calendar", "Heures")}
+      ${s("#/depointages", "clock", "D\xE9pointages")}
+      ${s("#/heures", "calendar", "Heures")}
       ${s("#/conges", "sun", "Cong\xE9s", "green")}
       ${t.est.settings.points_enabled && s("#/classement", "trophy", "Classement", "amber")}
       ${e && s("#/extras", "userplus", "Extras", "brand")}
@@ -3339,7 +3340,7 @@ function Jd() {
 function Cf() {
   let { data: t, reload: e } = Z("/punch/me"),
     [n, i] = te();
-  if (!t || !t.pro || !t.phone_punch) return null;
+  if (!t || !t.phone_punch) return null;
   let s = async (o) => {
       let c = await new Promise((p) => {
           if (!navigator.geolocation) return p(null);
@@ -3402,7 +3403,7 @@ function qd() {
     ${
       t.member.role !== "hr" &&
       _`<div class="card flush">
-      ${Gn(t) && _`<a class="row" href="#/mes-heures"><${N} n="calendar" /><div class="grow t">Mes heures</div><${N} n="chev" /></a>`}
+      ${_`<a class="row" href="#/mes-heures"><${N} n="calendar" /><div class="grow t">Mes heures</div><${N} n="chev" /></a>`}
       ${t.member.role !== "extra" && _`<a class="row" href="#/conges"><${N} n="sun" /><div class="grow t">Mes congés</div><${N} n="chev" /></a>`}
       ${t.est.settings.points_enabled && ["employee", "extra"].includes(t.member.role) && _`<a class="row" href="#/classement"><${N} n="trophy" /><div class="grow t">Points et classement</div><${N} n="chev" /></a>`}
     </div>`
@@ -3433,6 +3434,7 @@ function qd() {
           )) && (c(""), ot());
         }}>OK</button></div></div>`
     }
+    ${t.user && _`<${PasswordCard} />`}
     <div class="card"><label class="lbl" style="margin-top:0">Apparence</label>
       <div style="margin-bottom:-14px"><${Lt} value=${e} onChange=${i} options=${[
         {
@@ -3666,70 +3668,9 @@ function eu() {
   </div>`;
 }
 function Ao() {
-  let t = X.me,
-    e = t.est,
-    [n, i] = te(),
-    [s, r] = Q(t.est.wanted_period === "year" ? "year" : "month");
-  ge(() => {
-    vo().get("ok") && (me("Abonnement activ\xE9, merci !"), ot());
-  }, []);
-  let o = t.member.role === "owner",
-    c = ["active", "trialing", "past_due"].includes(e.sub_status),
-    l = async (T) => {
-      let h = await i(() =>
-        W("/billing/checkout", {
-          plan: T,
-          period: s,
-        }),
-      );
-      h && (location.href = h.url);
-    },
-    p = async () => {
-      let T = await i(() => W("/billing/portal"));
-      T && (location.href = T.url);
-    },
-    u =
-      e.sub_status === "trial"
-        ? e.plan
-          ? `Essai gratuit jusqu'au ${Yt(e.trial_ends)}`
-          : "Essai gratuit termin\xE9"
-        : {
-            active: "Abonnement actif",
-            trialing: "Abonnement actif (essai)",
-            past_due: "Paiement en retard",
-            canceled: "Abonnement r\xE9sili\xE9",
-          }[e.sub_status] || e.sub_status,
-    f = (T, h, b) => _`<div class="card" style=${(c ? e.plan : e.wanted_plan) === T ? "border:2px solid var(--brand)" : ""}>
-    <div style="display:flex;justify-content:space-between;align-items:baseline"><h3>${T === "pro" ? "Pro" : "Essentiel"}</h3>
-      ${s === "year" ? _`<b style="font-size:22px">${h * 10} €<small class="s"> HT / an</small></b>` : _`<b style="font-size:22px">${h} €<small class="s"> HT / mois</small></b>`}</div>
-    ${s === "year" && _`<div class="s green">2 mois offerts, soit ${h} € HT / mois sur 10 mois</div>`}
-    <ul class="s" style="padding-left:18px;margin:8px 0 14px">${b.map((g) => _`<li>${g}</li>`)}</ul>
-    ${o && t.stripe && !c && _`<button class="btn ${T === "pro" ? "brand" : "dark"} block" disabled=${n} onClick=${() => l(T)}>Choisir ${T === "pro" ? "Pro" : "Essentiel"}</button>`}
-  </div>`;
-  return _`
-    <${q} backTo=${e.plan ? "/menu" : void 0} title="Abonnement" sub=${u} />
-    ${!e.plan && _`<div class="note" style="margin-bottom:12px">${o ? "L'essai ou l'abonnement est termin\xE9 : choisissez une offre pour continuer. Vos donn\xE9es sont conserv\xE9es." : "L'abonnement de l'\xE9tablissement est termin\xE9. Pr\xE9venez le g\xE9rant."}</div>`}
-    ${
-      !c &&
-      _`<${Lt} value=${s} onChange=${r} options=${[
-        {
-          v: "month",
-          l: "Mensuel",
-        },
-        {
-          v: "year",
-          l: "Annuel \xB7 2 mois offerts",
-        },
-      ]} />`
-    }
-    ${f("essentiel", 39, ["T\xE2ches et checklists", "Incidents en 3 touches", "Passation de service", "Infos du jour", "Historique et notifications"])}
-    ${f("pro", 69, ["Tout l'Essentiel", "Pointage (tablette et t\xE9l\xE9phone)", "Hygi\xE8ne HACCP et export PDF", "Module Extras : dossiers, vivier, demandes de dispo"])}
-    <div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><h3>Groupe</h3><b>Sur devis</b></div>
-      <ul class="s" style="padding-left:18px;margin:8px 0 14px"><li>Tout le Pro</li><li>Plusieurs établissements, vue consolidée</li><li>Accompagnement</li></ul>
-      ${t.contact && _`<a class="btn block" href=${`mailto:${t.contact}?subject=${encodeURIComponent("Rushly Groupe")}`}>Nous contacter</a>`}</div>
-    ${o && !t.stripe && _`<div class="s">Le paiement en ligne sera bientôt disponible.</div>`}
-    ${o && c && _`<button class="btn block" disabled=${n} onClick=${p}><${N} n="card" />Gérer le paiement et les factures</button>`}
-    ${!e.plan && _`<button class="btn block" style="margin-top:12px" onClick=${() => he("/moi")}>Mon profil</button>`}`;
+  let t = X.me;
+  return _`<${Billing} header=${(u) => _`<${q} backTo=${t.est.plan ? "/menu" : void 0} title="Abonnement" sub=${u} />`} />
+    ${!t.est.plan && _`<button class="btn block" style="margin-top:12px" onClick=${() => he("/moi")}>Mon profil</button>`}`;
 }
 var Ur, Ro;
 // ---- tu
@@ -3860,6 +3801,7 @@ function pageTitle(path, me) {
   let p = path.split("?")[0].split("/").filter(Boolean);
   if (me?.tablet) return "Tablette · Rushly";
   if (me && !me.member && !["inscription", "rejoindre"].includes(p[0])) p = [me.user ? "inscription" : "connexion"];
+  if (me?.member && !me.est.plan && !["moi", "inscription", "rejoindre", "creer"].includes(p[0])) p = ["abonnement"];
   if (p[0] === "inscription" && p[1]) return `${SIGNUP_TITLES[p[2]] || SIGNUP_TITLES[p[1]] || "Créer un compte"} · Rushly`;
   let t = TITLES["/" + p.slice(0, 2).join("/")] || TITLES["/" + p[0]] || (me?.member?.role === "extra" && !inShift(me) ? "Demandes de mission" : "Accueil");
   return `${t} · ${me?.est?.name && me.member && p[0] !== "rejoindre" ? `${me.est.name} · ` : ""}Rushly`;
