@@ -51,6 +51,8 @@ if (process.env.E2E_URL) {
   await page.getByLabel("Nom de l'établissement").fill("Chez Paul");
   await page.getByRole("button", { name: "Continuer" }).click();
   await enterCode(page, email);
+  await page.getByRole("heading", { name: "Installez l'application" }).waitFor();
+  await page.getByRole("button", { name: "Continuer vers le paiement" }).click();
   await page.getByText("Réglez votre offre").waitFor();
   assert.equal(await page.title(), "Abonnement · Chez Paul · Rushly");
   assert.ok(await page.getByText("49 CHF").isVisible()); assert.ok(!(await page.locator("#app").innerText()).includes("€"), "un seul prix visible");
@@ -80,6 +82,11 @@ if (process.env.E2E_URL) {
     await p2.getByRole("button", { name: "Continuer" }).click();
     await p2.getByLabel("Votre prénom et nom").fill("Julien Extra");
     await p2.getByRole("button", { name: "Rejoindre l'équipe" }).click();
+    await p2.getByRole("heading", { name: "Installez l'application" }).waitFor(); // fin de l'inscription
+    // Le navigateur propose l'installation : bouton direct
+    await p2.evaluate(() => { const e = new Event("beforeinstallprompt"); e.prompt = () => (window.asked = 1); e.userChoice = Promise.resolve({ outcome: "accepted" }); dispatchEvent(e); });
+    await p2.getByRole("button", { name: "Installer l'application" }).click();
+    assert.equal(await p2.evaluate(() => window.asked), 1);
     await p2.getByText("Dossier incomplet").waitFor();
     await c2.close();
   }

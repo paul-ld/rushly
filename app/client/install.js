@@ -7,7 +7,7 @@ const isIos = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.
 const isDemo = () => !!document.getElementById("demo-bar");
 
 // Le navigateur propose l'installation une seule fois : public/index.html garde l'événement dans window.rushlyInstall
-function useInstall() {
+export function useInstall() {
   const [, redraw] = useState(0);
   useEffect(() => {
     const f = () => redraw(Math.random());
@@ -18,9 +18,10 @@ function useInstall() {
     const e = window.rushlyInstall;
     if (!e) return;
     e.prompt();
-    await e.userChoice.catch(() => {});
+    const choice = await e.userChoice.catch(() => null);
     window.rushlyInstall = null; // utilisable une seule fois
     redraw(Math.random());
+    return choice?.outcome === "accepted";
   };
   return { ready: !!window.rushlyInstall, ask };
 }
@@ -35,16 +36,22 @@ export function InstallCard() {
 }
 
 const Steps = ({ list }) => html`<ol class="install-steps">${list.map((s) => html`<li>${s}</li>`)}</ol>`;
-export function InstallPage() {
-  const { ready, ask } = useInstall();
+/** Étape d'installation proposée à la fin de l'inscription, sauf si c'est déjà fait ou dans la démo */
+export const canInstall = () => !isInstalled() && !isDemo();
+/** Marche à suivre par appareil, celui de la personne en premier */
+export function guides() {
   const android = /Android/.test(ua);
   const ios = html`<div class="card"><h3>iPhone et iPad</h3><${Steps} list=${["Ouvrez app.rushly.ch dans Safari.", "Touchez Partager (le carré avec une flèche vers le haut).", "Choisissez « Sur l'écran d'accueil », puis « Ajouter »."]} />
     <div class="s">Ouvrez ensuite Rushly avec son icône et connectez-vous une fois. C'est aussi ce qui permet les notifications.</div></div>`;
   const droid = html`<div class="card"><h3>Android</h3><${Steps} list=${["Ouvrez app.rushly.ch dans Chrome.", "Touchez le menu ⋮ en haut à droite.", "Choisissez « Installer l'application » ou « Ajouter à l'écran d'accueil »."]} /></div>`;
   const desk = html`<div class="card"><h3>Ordinateur</h3><${Steps} list=${["Ouvrez app.rushly.ch dans Chrome ou Edge.", "Cliquez sur l'icône d'installation à droite de la barre d'adresse.", "Validez avec « Installer »."]} /></div>`;
+  return isIos ? [ios, droid, desk] : android ? [droid, ios, desk] : [desk, ios, droid];
+}
+export function InstallPage() {
+  const { ready, ask } = useInstall();
   return html`<div class="app nonav"><${Header} title="Installer Rushly" backTo="/" sub="Gratuit, sans passer par un magasin d'applications" />
     ${isInstalled() ? html`<div class="card"><b>Rushly est déjà installée sur cet appareil.</b></div>` : ready && html`<button class="btn brand block big" style="margin-bottom:16px" onClick=${ask}>Installer l'application</button>`}
-    ${isIos ? [ios, droid, desk] : android ? [droid, ios, desk] : [desk, ios, droid]}</div>`;
+    ${guides()}</div>`;
 }
 
 export function Offline() {

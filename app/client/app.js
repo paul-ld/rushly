@@ -1,6 +1,6 @@
 // Rushly : application (Preact + htm intégrés).
 // Fichier reconstruit depuis la version compilée : les noms courts viennent de la minification.
-import { Login, SignUp, Join, StartCard, PhoneInput, defaultCountry, fullPhone, phoneOk, emailOk, cleanEmail, Billing, PasswordCard } from "./signup.js";
+import { InstallStep, Login, SignUp, Join, StartCard, PhoneInput, defaultCountry, fullPhone, phoneOk, emailOk, cleanEmail, Billing, PasswordCard } from "./signup.js";
 import { PlanningPage, PlanningCard, ExportsPage } from "./planning.js";
 import { InstallCard, InstallPage, Offline, OfflineBar } from "./install.js";
 import {
@@ -3765,6 +3765,7 @@ function kf() {
   if (!t.est || !t.member)
     return t.user || n.startsWith("/inscription") ? _`<${SignUp} path=${n.startsWith("/inscription") ? n : "/inscription"} /><${hn} />` : _`<${Login} /><${hn} />`;
   if (n === "/creer") return _`<${No} /><${hn} />`;
+  if (n.split("?")[0] === "/bienvenue") return _`<${InstallStep} /><${hn} />`;
   // Un extra en service a l'application d'un employé ; hors service, ses demandes, missions et documents
   let s = inShift(t) ? "employee" : t.member.role;
   if (!t.est.plan && !["/moi", "/abonnement"].includes(n.split("?")[0]))
@@ -3791,7 +3792,7 @@ const TITLES = {
   "/taches": "Tâches", "/checklist": "Checklist", "/tache": "Nouvelle tâche", "/modeles": "Modèles de checklists", "/modele": "Modèle de checklist",
   "/signaler": "Signaler un incident", "/incidents": "Incidents", "/passation": "Passation", "/passation/rediger": "Rédiger la passation", "/infos": "Infos du jour",
   "/historique": "Historique", "/hygiene": "Hygiène HACCP", "/reception": "Réception de marchandises", "/depointages": "Dépointages à valider", "/heures": "Heures de l'équipe",
-  "/planning": "Planning", "/exports": "Exports", "/installer": "Installer l'application", "/mes-heures": "Mes heures", "/conges": "Congés", "/classement": "Points et classement", "/equipe": "Équipe", "/extras": "Extras", "/extras/dispo": "Demander un extra",
+  "/planning": "Planning", "/exports": "Exports", "/bienvenue": "Installer l'application", "/installer": "Installer l'application", "/mes-heures": "Mes heures", "/conges": "Congés", "/classement": "Points et classement", "/equipe": "Équipe", "/extras": "Extras", "/extras/dispo": "Demander un extra",
   "/extras/demande": "Demande d'extra", "/messages": "Messages", "/demandes": "Demandes de mission", "/missions": "Mes missions", "/documents": "Mes documents", "/menu": "Menu",
   "/moi": "Mon profil", "/notifications": "Notifications", "/reglages": "Réglages", "/abonnement": "Abonnement", "/creer": "Créer un établissement",
   "/inscription": "Créer un compte", "/connexion": "Connexion", "/rejoindre": "Rejoindre une équipe",
@@ -3804,7 +3805,7 @@ function pageTitle(path, me) {
   let p = path.split("?")[0].split("/").filter(Boolean);
   if (me?.tablet) return "Tablette · Rushly";
   if (me && !me.member && !["inscription", "rejoindre", "installer"].includes(p[0])) p = [me.user ? "inscription" : "connexion"];
-  if (me?.member && !me.est.plan && !["moi", "inscription", "rejoindre", "creer", "installer"].includes(p[0])) p = ["abonnement"];
+  if (me?.member && !me.est.plan && !["moi", "inscription", "rejoindre", "creer", "installer", "bienvenue"].includes(p[0])) p = ["abonnement"];
   if (p[0] === "inscription" && p[1]) return `${SIGNUP_TITLES[p[2]] || SIGNUP_TITLES[p[1]] || "Créer un compte"} · Rushly`;
   let t = TITLES["/" + p.slice(0, 2).join("/")] || TITLES["/" + p[0]] || (me?.member?.role === "extra" && !inShift(me) ? "Demandes de mission" : "Accueil");
   return `${t} · ${me?.est?.name && me.member && p[0] !== "rejoindre" ? `${me.est.name} · ` : ""}Rushly`;
