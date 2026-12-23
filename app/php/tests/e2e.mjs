@@ -1,8 +1,9 @@
 // Tests dans un vrai navigateur (Chromium) contre la version PHP.
-//  A. Site « comme chez OVH » (Apache + PHP-FPM + .htaccess, mode production) : inscription par SMS, création
+//  A. Site « comme chez OVH » (Apache + PHP-FPM + .htaccess, mode production) : inscription par code, création
 //     de l'établissement, checklist trop rapide refusée, demande de congés.
 //  B. Démo « Le Comptoir » importée : chaque écran de l'application pour chaque rôle, sans erreur.
 //
+//     (le config.php de ce site doit avoir MAIL_FROM = log)
 //   E2E_URL=http://localhost:8090 E2E_DATA=/srv/ovhhome/rushly-data node php/tests/e2e.mjs
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -25,15 +26,16 @@ if (process.env.E2E_URL) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("response", (r) => r.status() >= 500 && errors.push(`${r.status()} ${r.url()}`));
-  const phone = "079" + String(Date.now()).slice(-7);
+  const email = `gerant${Date.now()}@exemple.ch`;
   const html = await (await ctx.request.get(URL + "/inscription/extra")).text();
   assert.match(html, /<title>Rushly pour les extras/); assert.match(html, /rel="canonical" href="[^"]+\/inscription\/extra"/);
-  const smsCode = async (page, national) => {
-    await page.getByLabel("Numéro de téléphone").fill(national);
-    await page.getByRole("button", { name: "Recevoir un code par SMS" }).click();
+  const enterCode = async (page, id, logged = id) => {
+    const mail = id.includes("@");
+    await page.getByLabel(mail ? "Adresse e-mail" : "Numéro de téléphone").fill(id);
+    await page.getByRole("button", { name: /^Recevoir un code/ }).click();
     await page.getByLabel("Code à 6 chiffres").waitFor();
-    const log = fs.readFileSync(path.join(DATA, "logs/sms.log"), "utf8").trim().split("\n").pop();
-    assert.ok(log.includes("+41" + national.slice(1)), "indicatif du pays choisi");
+    const log = fs.readFileSync(path.join(DATA, mail ? "logs/mail.log" : "logs/sms.log"), "utf8").trim().split("\n").pop();
+    assert.ok(log.includes(logged), "bon destinataire");
     assert.ok(!(await page.content()).includes(log.slice(-6)), "le code n'apparaît pas dans la page");
     await page.getByLabel("Code à 6 chiffres").fill(/(\d{6})$/.exec(log)[1]);
     await page.getByRole("button", { name: "Valider" }).click();
@@ -47,17 +49,18 @@ if (process.env.E2E_URL) {
   await page.getByLabel("Votre prénom et nom").fill("Paul Test");
   await page.getByLabel("Nom de l'établissement").fill("Chez Paul");
   await page.getByRole("button", { name: "Continuer" }).click();
-  await smsCode(page, phone);
+  await enterCode(page, email);
   await page.getByText("Pour bien démarrer").waitFor();
   await page.getByText("Checklists du service").waitFor();
   assert.equal((await page.evaluate(() => fetch("/api/me").then((r) => r.json()))).est.wanted_plan, "essentiel");
-  ok("compte gérant : rôle, offre, établissement, numéro suisse, code (lu dans le journal privé)");
+  ok("compte gérant : rôle, offre, établissement, code par e-mail");
   // Un extra colle le lien de l'équipe ; un inconnu qui se connecte est guidé vers l'inscription
   const link = (await page.evaluate(() => fetch("/api/team/invite", { method: "POST", headers: { "X-Rush": "1", "Content-Type": "application/json" }, body: JSON.stringify({ role: "extra", post: "Salle" }) }).then((r) => r.json()))).link;
   {
     const c2 = await browser.newContext({ extraHTTPHeaders: { "X-Forwarded-Proto": "https" }, locale: "fr-FR", timezoneId: "Europe/Zurich" }), p2 = await c2.newPage();
-    await p2.goto(URL);
-    await smsCode(p2, "078" + String(Date.now()).slice(-7));
+    await p2.goto(URL + "/connexion?tel=1"); // par SMS, comme avec Twilio
+    const n = "78" + String(Date.now()).slice(-7);
+    await enterCode(p2, "0" + n, "+41" + n);
     await p2.getByText("Quel est votre rôle").waitFor();
     await p2.getByRole("button", { name: /Extra/ }).click();
     await p2.getByLabel("Lien de l'équipe").fill(link);
@@ -68,7 +71,7 @@ if (process.env.E2E_URL) {
     await p2.getByText("Dossier incomplet").waitFor();
     await c2.close();
   }
-  ok("extra sans compte : guidé vers le lien de l'équipe, puis ses demandes");
+  ok("extra sans compte (numéro suisse) : guidé vers le lien de l'équipe, puis ses demandes");
 
   // Une checklist du service, cochée trop vite par un employé : refus « Pas si vite »
   // (le gérant n'est pas concerné ; on vérifie donc côté API avec un employé invité)

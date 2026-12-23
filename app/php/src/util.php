@@ -185,6 +185,30 @@ function deleteFile(?int $id): void {
 }
 
 /* ------------------------------------------------------------ SMS (Twilio). Sans Twilio : journal privé, jamais dans la réponse. */
+/** Identifiant de connexion : numéro de téléphone (code par SMS) ou adresse e-mail (code par e-mail).
+    Il est gardé dans users.phone, unique dans les deux cas. */
+function loginId(Req $req): string {
+  if (!truthy(body($req, 'email'))) return normPhone(body($req, 'phone'));
+  $e = strtolower(trim(s(body($req, 'email'))));
+  if (strlen($e) > 120 || !preg_match('/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/D', $e)) fail(400, 'Adresse e-mail invalide');
+  return $e;
+}
+function sendTo(string $id, string $subject, string $text): void { str_contains($id, '@') ? sendMail($id, $subject, $text) : sendSms($id, $text); }
+/** E-mail envoyé par l'hébergement (mail() d'OVH, sans abonnement). MAIL_FROM = 'log' : écrit dans logs/mail.log, pour les essais. */
+function mailFrom(): string {
+  $host = parse_url((string) config('APP_URL', ''), PHP_URL_HOST) ?: 'rushly.ch';
+  return (string) config('MAIL_FROM', 'noreply@' . preg_replace('/^(app|www)\./', '', $host));
+}
+function sendMail(string $to, string $subject, string $text): void {
+  $from = mailFrom();
+  if ($from === 'log' || is_dev()) { log_line('mail.log', "→ $to : $text"); return; }
+  $utf8 = fn($t) => '=?UTF-8?B?' . base64_encode(str_replace(["\r", "\n"], ' ', $t)) . '?=';
+  $headers = ['From' => "Rushly <$from>", 'MIME-Version' => '1.0', 'Content-Type' => 'text/plain; charset=UTF-8', 'Content-Transfer-Encoding' => 'base64', 'Auto-Submitted' => 'auto-generated'];
+  if ($c = config('CONTACT_EMAIL')) $headers['Reply-To'] = $c;
+  if (!@mail($to, $utf8($subject), chunk_split(base64_encode($text)), $headers, '-f' . $from)) {
+    log_line('error.log', "e-mail refusé par le serveur → $to"); fail(502, "L'envoi de l'e-mail a échoué");
+  }
+}
 function sendSms(string $to, string $text): void {
   $sid = config('TWILIO_SID');
   if (!$sid) { log_line('sms.log', "→ $to : $text"); return; }

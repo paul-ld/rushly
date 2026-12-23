@@ -1,6 +1,6 @@
 // Rushly : application (Preact + htm intégrés).
 // Fichier reconstruit depuis la version compilée : les noms courts viennent de la minification.
-import { Login, SignUp, Join, StartCard, PhoneInput, defaultCountry, fullPhone, phoneOk } from "./signup.js";
+import { Login, SignUp, Join, StartCard, PhoneInput, defaultCountry, fullPhone, phoneOk, emailOk, cleanEmail } from "./signup.js";
 import {
   HoursPage, MyHoursPage, LeavesPage, LeaderboardPage, HomeExtras, PaceBanner, paceBlocked, durationHint, MIN_OPTIONS, minLabel,
   pointsToast, OtBadge,
@@ -2496,9 +2496,9 @@ function Qd() {
           W("/team/invite", {
             role: s.role,
             post: s.post,
-            phone: y || void 0,
+            ...(y ? (y.includes("@") ? { email: y } : { phone: y }) : {}),
           }),
-        y ? "Invitation envoy\xE9e par SMS" : null,
+        y ? "Invitation envoy\xE9e" : null,
       );
       G &&
         r({
@@ -2588,9 +2588,14 @@ function Qd() {
             : navigator.clipboard
                 .writeText(s.link)
                 .then(() => me("Lien copi\xE9"))}><${N} n="copy" s=${18} />Partager le lien</button>
-        <label class="lbl">Ou par SMS</label>
+        ${
+          t.login === "email"
+            ? _`<label class="lbl">Ou par e-mail</label><input class="input" type="email" aria-label="Adresse e-mail" placeholder="prenom@exemple.ch" value=${s.phone || ""} onInput=${(y) => r({ ...s, phone: y.target.value })} />
+          <button class="btn dark block" style="margin-top:8px" disabled=${l || !emailOk(s.phone || "")} onClick=${() => b(cleanEmail(s.phone))}><${N} n="send" s=${18} />Envoyer l'invitation</button>`
+            : _`<label class="lbl">Ou par SMS</label>
         <${PhoneInput} value=${s.phone || ""} onChange=${(y) => r({ ...s, phone: y })} country=${pays} onCountry=${setPays} />
           <button class="btn dark block" style="margin-top:8px" disabled=${l || !phoneOk(fullPhone(pays, s.phone || ""))} onClick=${() => b(fullPhone(pays, s.phone))}><${N} n="send" s=${18} />Envoyer l'invitation</button>`
+        }`
           : _`<button class="btn brand block" style="margin-top:16px" disabled=${l} onClick=${() => b()}>Créer le lien d'invitation</button>`
       }
     <//>`
@@ -3849,7 +3854,7 @@ const TITLES = {
 };
 const SIGNUP_TITLES = {
   gerant: "Compte gérant", manager: "Compte manager", employe: "Compte employé", extra: "Compte extra",
-  equipe: "Rejoindre une équipe", tarif: "Choisir une offre", etablissement: "Créer un établissement", telephone: "Votre numéro",
+  equipe: "Rejoindre une équipe", tarif: "Choisir une offre", etablissement: "Créer un établissement", telephone: "Recevoir mon code",
 };
 function pageTitle(path, me) {
   let p = path.split("?")[0].split("/").filter(Boolean);

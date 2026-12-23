@@ -58,33 +58,43 @@ function AutoInput(props) {
 }
 
 /* ---------------------------------------------------------------- Numéro puis code reçu par SMS */
-function PhoneAndCode({ invite, name, cta = "Recevoir un code par SMS", onDone, footer }) {
+// Sans Twilio, le code part par e-mail (store.me.login = "email"). Avec Twilio : SMS, l'e-mail restant possible.
+export const byEmail = () => store.me?.login === "email" && !getQuery().get("tel");
+export const cleanEmail = (v) => v.trim().toLowerCase();
+export const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(cleanEmail(v));
+function PhoneAndCode({ invite, name, onDone, footer }) {
+  const [mail, setMail] = useState(byEmail);
   const [country, setCountry] = useState(defaultCountry);
   const [value, setValue] = useState("");
   const [sent, setSent] = useState("");
   const [code, setCode] = useState("");
   const [busy, run] = useAction();
-  const phone = fullPhone(country, value);
+  const phone = mail ? cleanEmail(value) : fullPhone(country, value);
+  const valid = mail ? emailOk(value) : phoneOk(phone);
+  const id = (v) => (v.includes("@") ? { email: v } : { phone: v });
   const send = async (e) => {
     e?.preventDefault();
-    const r = await run(() => post("/auth/send", { phone }));
+    const r = await run(() => post("/auth/send", id(phone)));
     if (!r) return;
     setSent(phone);
     if (r.devCode) (setCode(r.devCode), toast(`Mode test : code ${r.devCode}`));
   };
   const verify = async (e) => {
     e.preventDefault();
-    await run(async () => onDone(await post("/auth/verify", { phone: sent, code, invite, name: name || undefined })));
+    await run(async () => onDone(await post("/auth/verify", { ...id(sent), code, invite, name: name || undefined })));
   };
   if (!sent)
-    return html`<form onSubmit=${send}><label class="lbl">Numéro de téléphone</label>
-      <${PhoneInput} value=${value} onChange=${setValue} country=${country} onCountry=${setCountry} />
-      <button class="btn brand block big" style="margin-top:20px" disabled=${busy || !phoneOk(phone) || name === ""}>${cta}</button>
-      <div class="s" style="margin-top:14px">Votre numéro sert uniquement à vous connecter. Aucun mot de passe à retenir.</div>${footer}</form>`;
-  return html`<form onSubmit=${verify}><label class="lbl">Code reçu au ${sent}</label>
+    return html`<form onSubmit=${send}><label class="lbl">${mail ? "Adresse e-mail" : "Numéro de téléphone"}</label>
+      ${mail ? html`<input class="input strong" type="email" autocomplete="email" autocapitalize="off" spellcheck="false" aria-label="Adresse e-mail" placeholder="prenom@exemple.ch" value=${value} onInput=${(e) => setValue(e.target.value)} />`
+        : html`<${PhoneInput} value=${value} onChange=${setValue} country=${country} onCountry=${setCountry} />`}
+      <button class="btn brand block big" style="margin-top:20px" disabled=${busy || !valid || name === ""}>${mail ? "Recevoir un code par e-mail" : "Recevoir un code par SMS"}</button>
+      ${store.me.login === "sms" && html`<button type="button" class="link" style="background:none;border:0;cursor:pointer;margin-top:12px" onClick=${() => (setMail(!mail), setValue(""))}>${mail ? "Utiliser mon numéro de téléphone" : "Utiliser mon adresse e-mail"}</button>`}
+      <div class="s" style="margin-top:14px">${mail ? "Votre adresse" : "Votre numéro"} sert uniquement à vous connecter. Aucun mot de passe à retenir.</div>${footer}</form>`;
+  return html`<form onSubmit=${verify}><label class="lbl">Code reçu ${sent.includes("@") ? "à" : "au"} ${sent}</label>
       <${AutoInput} class="input strong code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Code à 6 chiffres" value=${code} onInput=${(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+      ${sent.includes("@") && html`<div class="s" style="margin-top:8px">Rien reçu ? Regardez aussi dans les courriers indésirables.</div>`}
       <button class="btn brand block big" style="margin-top:20px" disabled=${busy || code.length !== 6}>Valider</button>
-      <div class="split" style="margin-top:12px"><button type="button" class="btn small" onClick=${() => (setSent(""), setCode(""))}>Changer de numéro</button>
+      <div class="split" style="margin-top:12px"><button type="button" class="btn small" onClick=${() => (setSent(""), setCode(""))}>${sent.includes("@") ? "Changer d'adresse" : "Changer de numéro"}</button>
         <button type="button" class="btn small" disabled=${busy} onClick=${send}>Renvoyer le code</button></div></form>`;
 }
 
@@ -92,7 +102,7 @@ export function Login() {
   return html`<div class="app nonav"><div style="margin:40px 0 28px"><div class="kicker" style="font-size:15px">Rushly</div><h1>Connexion</h1>
       <div class="sub">Le service, sans papier ni groupe WhatsApp.</div></div>
     <${PhoneAndCode} onDone=${async (r) => {
-      if (r.needsSetup) toast("Ce numéro n'a pas encore d'équipe : terminons votre compte");
+      if (r.needsSetup) toast("Vous n'avez pas encore d'équipe : terminons votre compte");
       await refreshMe();
       go(r.needsSetup ? "/inscription" : r.needsName ? "/moi?nom=1" : "/");
     }} footer=${html`<div class="card signup-link"><div class="grow"><div class="t">Pas encore de compte ?</div><div class="s">Gérant, manager, employé ou extra</div></div>
@@ -143,12 +153,12 @@ export function SignUp({ path }) {
   if (r.create && step === "tarif") return html`<${PlanStep} base=${base} />`;
   if (r.create && (step === "etablissement" || (step === "telephone" && logged))) return html`<${EstStep} base=${base} logged=${logged} r=${r} />`;
   if (r.create && step === "telephone" && draft.estName && draft.name)
-    return html`<${Page} step=${5} of=${5} back=${`${base}/etablissement`} title="Votre numéro" sub=${`Dernière étape : « ${draft.estName} » est créé juste après le code.`}>
+    return html`<${Page} step=${5} of=${5} back=${`${base}/etablissement`} title=${byEmail() ? "Votre adresse e-mail" : "Votre numéro"} sub=${`Dernière étape : « ${draft.estName} » est créé juste après le code.`}>
       <${PhoneAndCode} name=${draft.name} onDone=${async (v) => {
         if (v.needsSetup) await create();
         else {
           clear();
-          toast("Ce numéro a déjà un compte : vous êtes connecté(e)");
+          toast("Vous aviez déjà un compte : vous êtes connecté(e)");
           await refreshMe();
           go("/");
         }
@@ -172,7 +182,7 @@ const create = async () => {
 function RoleStep({ logged }) {
   return html`<${Page} title="Créer un compte" sub="Quel est votre rôle dans l'établissement ?">
     ${Object.entries(ROLES).map(([slug, r]) => html`<${Choice} icon=${r.icon} t=${r.label} s=${r.sub} onClick=${() => go(`/inscription/${slug}`)} />`)}
-    ${logged ? html`<button class="btn block" style="margin-top:18px" onClick=${async () => (await post("/auth/logout").catch(() => {}), (location.hash = "#/"), location.reload())}>Changer de numéro</button>`
+    ${logged ? html`<button class="btn block" style="margin-top:18px" onClick=${async () => (await post("/auth/logout").catch(() => {}), (location.hash = "#/"), location.reload())}>Changer de compte</button>`
       : html`<div class="s" style="text-align:center;margin-top:18px">Déjà un compte ? <a class="link" href="#/connexion">Se connecter</a></div>`}<//>`;
 }
 

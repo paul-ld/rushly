@@ -12,7 +12,10 @@ return [
   'TIMEZONE' => 'Europe/Zurich',
   'CONTACT_EMAIL' => '',            // affiché dans l'application (facultatif)
 
-  // SMS de connexion (Twilio). Vide : les codes sont écrits dans rushly-data/logs/sms.log
+  // Codes de connexion par e-mail, envoyés par l'hébergement OVH (gratuit). Vide : noreply@votre-domaine
+  'MAIL_FROM' => '',
+
+  // Codes par SMS (Twilio), facultatif et payant. Une fois rempli, l'application demande le numéro au lieu de l'e-mail
   'TWILIO_SID' => '',
   'TWILIO_TOKEN' => '',
   'TWILIO_FROM' => '',              // numéro ou nom d'expéditeur

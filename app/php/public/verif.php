@@ -37,7 +37,7 @@ try {
 } catch (Throwable $e) {
   $add('Connexion à la base MySQL', false, 'vérifiez DB_HOST, DB_NAME, DB_USER et DB_PASS dans config.php');
 }
-$add('SMS (Twilio)', true, config('TWILIO_SID') ? 'configuré' : 'non configuré : les codes de connexion sont dans rushly-data/logs/sms.log');
+$add('Codes de connexion', true, config('TWILIO_SID') ? 'par SMS (Twilio)' : 'par e-mail, envoyés depuis ' . mailFrom());
 $add('Paiement (Stripe)', true, config('STRIPE_SECRET_KEY') ? 'configuré' : 'non configuré');
 $allOk = !array_filter($rows, fn($r) => !$r[1]);
 ?><!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Rushly · vérification</title>

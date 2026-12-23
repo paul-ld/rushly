@@ -213,6 +213,10 @@ await POST("none", "/api/stripe/webhook", {}, { "Stripe-Signature": "t=1,v1=abc"
 await POST("none", "/api/auth/verify", { phone: "0600000001", code: "000000" });
 await POST("none", "/api/auth/send", { phone: "123" });
 await POST("none", "/api/setup", { estName: "x" });
+await POST("none", "/api/auth/send", { email: "pas une adresse" });
+await POST("none", "/api/auth/send", { email: " Lea@Exemple.CH " });
+await POST("none", "/api/auth/verify", { email: "lea@exemple.ch", code: "abc" });
+await POST("karim", "/api/team/invite", { role: "employee", email: "x@y" });
 await POST("none", "/api/join", { invite: "x" });
 await POST("tablet", "/api/join", { invite: "x" });
 await POST("tom", "/api/join", { invite: "inconnu" });

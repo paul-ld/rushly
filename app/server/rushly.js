@@ -152,6 +152,19 @@ function ai(t) {
     e
   );
 }
+// Identifiant de connexion : numéro de téléphone (code par SMS) ou adresse e-mail (code par e-mail).
+// Il est gardé dans users.phone, unique dans les deux cas.
+function loginId(body) {
+  if (!body.email) return ai(body.phone);
+  const e = String(body.email).trim().toLowerCase();
+  (e.length <= 120 && /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(e)) || w(400, "Adresse e-mail invalide");
+  return e;
+}
+// La version Node n'envoie pas d'e-mail : le message est affiché dans la console (la version PHP l'envoie).
+async function sendTo(id, subject, text) {
+  if (!id.includes("@")) return ir(id, text);
+  console.log(`[E-mail → ${id}] ${subject} : ${text}`);
+}
 function nr(t) {
   /^\d{4}$/.test(String(t)) || w(400, "Le code PIN doit faire 4 chiffres");
   let e = De.randomBytes(8).toString("hex");
@@ -741,6 +754,7 @@ function fc(t) {
         : null,
       service: s ? serviceFor(n) : null,
       shift: n.shift || null,
+      login: process.env.TWILIO_SID ? "sms" : "email",
       memberships: r,
       unread: o ? O("SELECT COUNT(*) n FROM notifications WHERE member_id = ? AND read = 0", o.id).n : 0,
       vapid: er,
@@ -750,7 +764,7 @@ function fc(t) {
   }),
     t.post("/api/auth/send", async (n, i) => {
       VE(n);
-      let s = ai(n.body.phone),
+      let s = loginId(n.body),
         r = O("SELECT * FROM sms_codes WHERE phone = ?", s);
       r && Date.now() - r.sent_at < 3e4 && w(429, "Attendez 30 secondes avant de redemander un code");
       let o = String(De.randomInt(0, 1e6)).padStart(6, "0");
@@ -761,10 +775,10 @@ function fc(t) {
         Date.now() + 10 * 6e4,
         Date.now(),
       ),
-        await ir(s, `Rushly : votre code de connexion est ${o}`),
+        await sendTo(s, `${o} est votre code Rushly`, `Rushly : votre code de connexion est ${o}`),
         i.json({
           ok: !0,
-          ...(wn && !process.env.TWILIO_SID
+          ...(wn && (s.includes("@") || !process.env.TWILIO_SID)
             ? {
                 devCode: o,
               }
@@ -772,7 +786,7 @@ function fc(t) {
         }));
     }),
     t.post("/api/auth/verify", (n, i) => {
-      let s = ai(n.body.phone),
+      let s = loginId(n.body),
         r = O("SELECT * FROM sms_codes WHERE phone = ?", s);
       ((!r || r.expires < Date.now() || r.attempts >= 5) && w(400, "Code expir\xE9, demandez-en un nouveau"),
         r.code_hash !== tr(s + String(n.body.code || "")) &&
@@ -932,8 +946,8 @@ function fc(t) {
         Date.now(),
       );
       let c = `${hr(n)}/#/rejoindre/${o}`;
-      (n.body.phone &&
-        (await ir(ai(n.body.phone), `${s.name} vous invite sur Rushly (${n.est.name}) : ${c}`)),
+      ((n.body.phone || n.body.email) &&
+        (await sendTo(loginId(n.body), `Rejoignez ${n.est.name} sur Rushly`, `${s.name} vous invite sur Rushly (${n.est.name}) : ${c}`)),
         i.json({
           link: c,
           qr: await pc.default.toString(c, {

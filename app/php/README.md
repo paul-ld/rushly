@@ -29,6 +29,7 @@ Aucune dépendance Composer : tout est livré prêt à l'emploi.
 | `setInterval` d'une minute (`tick`) | lancé après une réponse, au plus une fois par minute, verrou MySQL `GET_LOCK` ; `cron/cron.php` chaque heure en secours |
 | compteurs de tentatives en mémoire | tables `throttle` et `pin_fails` |
 | PIN : scrypt | PIN : bcrypt (`password_hash`) |
+| code par e-mail : affiché dans la console et renvoyé en développement (`devCode`) | code par e-mail envoyé avec `mail()` (`MAIL_FROM = 'log'` : écrit dans `logs/mail.log`, pour les tests) |
 | sans Twilio : code SMS renvoyé en développement (`devCode`) | sans Twilio : code écrit dans `rushly-data/logs/sms.log`, jamais dans la réponse |
 | `data/` à côté du code | `rushly-data/` à côté du dossier du site, hors du web |
 | variables d'environnement | `rushly-data/config.php` (modèle : `config.example.php`) |

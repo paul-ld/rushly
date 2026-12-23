@@ -39,6 +39,7 @@ function routes_core(App $app): void {
         'trial_ends' => $s['trial_ends'], 'settings' => settingsOf($s), 'geo_required' => $s['geo_required'], 'has_geo' => $s['lat'] !== null] : null,
       'service' => $s ? serviceFor($req) : null,
       'shift' => $req->shift,
+      'login' => config('TWILIO_SID') ? 'sms' : 'email',
       'memberships' => $memberships,
       'unread' => $o ? get('SELECT COUNT(*) n FROM notifications WHERE member_id = ? AND `read` = 0', $o['id'])['n'] : 0,
       'vapid' => VAPID_PUBLIC(),
@@ -49,17 +50,17 @@ function routes_core(App $app): void {
 
   $app->post('/api/auth/send', function (Req $req, Res $res) {
     throttleIp($req);
-    $phone = normPhone(body($req, 'phone'));
+    $phone = loginId($req);
     $r = get('SELECT * FROM sms_codes WHERE phone = ?', $phone);
     if ($r && now() - $r['sent_at'] < 30000) fail(429, 'Attendez 30 secondes avant de redemander un code');
     $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
     run('REPLACE INTO sms_codes (phone, code_hash, expires, attempts, sent_at) VALUES (?,?,?,0,?)', $phone, sha($phone . $code), now() + 10 * 60000, now());
-    sendSms($phone, "Rushly : votre code de connexion est $code");
+    sendTo($phone, "$code est votre code Rushly", "Rushly : votre code de connexion est $code");
     $res->json(['ok' => true]); // le code n'est jamais renvoyé : sans Twilio il est dans logs/sms.log
   });
 
   $app->post('/api/auth/verify', function (Req $req, Res $res) {
-    $phone = normPhone(body($req, 'phone'));
+    $phone = loginId($req);
     $r = get('SELECT * FROM sms_codes WHERE phone = ?', $phone);
     if (!$r || $r['expires'] < now() || $r['attempts'] >= 5) fail(400, 'Code expiré, demandez-en un nouveau');
     if (!hash_equals($r['code_hash'], sha($phone . s(body($req, 'code'))))) {
@@ -156,7 +157,7 @@ function routes_core(App $app): void {
     $t = token(12);
     run('INSERT INTO invites (token, est_id, role, post, invited_by, created_at) VALUES (?,?,?,?,?,?)', $t, $req->est['id'], $role, s(body($req, 'post')), $me['id'], now());
     $link = appUrl($req) . "/#/rejoindre/$t";
-    if (truthy(body($req, 'phone'))) sendSms(normPhone(body($req, 'phone')), "{$me['name']} vous invite sur Rushly ({$req->est['name']}) : $link");
+    if (truthy(body($req, 'phone')) || truthy(body($req, 'email'))) sendTo(loginId($req), "Rejoignez {$req->est['name']} sur Rushly", "{$me['name']} vous invite sur Rushly ({$req->est['name']}) : $link");
     $res->json(['link' => $link, 'qr' => qr_svg($link)]);
   });
 
