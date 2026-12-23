@@ -130,12 +130,12 @@ export const PLANS = {
   essentiel: { label: "Essentiel", sub: "Tout le service", price: { CH: 49, FR: 39 }, points: ["Tâches et checklists", "Incidents et suivi", "Passation entre services", "Infos du jour et historique", "Pointage PIN et validation des heures", "Export des heures du mois", "Jusqu'à 15 salariés"] },
   pro: { label: "Service", sub: "Service + extras + hygiène", price: { CH: 69, FR: 59 }, points: ["Tout Essentiel", "Vivier d'extras et « Qui est dispo ? »", "Appli extra et documents", "Alertes d'expiration", "Relevés de températures", "Réception des marchandises", "Salariés et extras illimités"] },
 };
-const payCountry = () => (defaultCountry().id === "CH" ? "CH" : "FR");
-// Choix du pays, de la période et de l'offre : inscription et page Abonnement
+// Tarif selon la localisation de l'appareil (fuseau horaire) : francs en Suisse, euros ailleurs. Le client ne choisit pas et ne voit qu'un prix.
+const payCountry = () => (["Europe/Zurich", "Europe/Vaduz", "Europe/Busingen"].includes(Intl.DateTimeFormat().resolvedOptions().timeZone) ? "CH" : "FR");
+// Choix de la période et de l'offre : inscription et page Abonnement
 export function PlanPicker({ value, onChange }) {
   const { plan, period, country } = value, set = (k) => (v) => onChange({ ...value, [k]: v });
-  return html`<${Segmented} value=${country} onChange=${set("country")} options=${[{ v: "CH", l: "Suisse · CHF" }, { v: "FR", l: "France · €" }]} />
-    <${Segmented} value=${period} onChange=${set("period")} options=${[{ v: "month", l: "Mensuel" }, { v: "year", l: "Annuel · 2 mois offerts" }]} />
+  return html`<${Segmented} value=${period} onChange=${set("period")} options=${[{ v: "month", l: "Mensuel" }, { v: "year", l: "Annuel · 2 mois offerts" }]} />
     ${Object.entries(PLANS).map(([id, p]) => html`<button class="card plan ${plan === id ? "on" : ""}" aria-pressed=${plan === id} onClick=${() => set("plan")(id)}>
       ${id === "pro" && html`<span class="plan-tag">Le plus complet</span>`}
       <div class="plan-h"><h3>${p.label}</h3><b>${p.price[country] * (period === "year" ? 10 : 1)} ${country === "CH" ? "CHF" : "€"}</b></div>
@@ -145,7 +145,7 @@ export function PlanPicker({ value, onChange }) {
 }
 // Le brouillon survit à un rechargement (retour depuis l'application SMS sur certains téléphones)
 const KEY = "rush-signup";
-let draft = { plan: "pro", period: "month", country: "", name: "", estName: "", address: "", invite: "" };
+let draft = { plan: "pro", period: "month", name: "", estName: "", address: "", invite: "" };
 try {
   draft = { ...draft, ...JSON.parse(sessionStorage.getItem(KEY)) };
 } catch {}
@@ -155,7 +155,7 @@ const save = (d) => {
 };
 const clear = () => {
   sessionStorage.removeItem(KEY);
-  draft = { plan: "pro", period: "month", country: "", name: "", estName: "", address: "", invite: "" };
+  draft = { plan: "pro", period: "month", name: "", estName: "", address: "", invite: "" };
 };
 export const inviteToken = (text) => /rejoindre\/([\w-]+)/.exec(text)?.[1] || (/^[\w-]{12,}$/.test(text.trim()) ? text.trim() : "");
 
@@ -187,16 +187,16 @@ export function SignUp({ path }) {
         }
       }} /><//>`;
   if (r.create && step !== "equipe") {
-    const q = PLANS[getQuery().get("offre")] && getQuery().get("offre"), pays = getQuery().get("pays");
+    const q = PLANS[getQuery().get("offre")] && getQuery().get("offre");
     return html`<${Page} step=${2} of=${logged ? 4 : 5} back="/inscription" title="Votre équipe est-elle déjà sur Rushly ?">
-      <${Choice} icon="plus" t="Non, je crée mon établissement" s="Choisissez votre offre, puis invitez l'équipe" onClick=${() => (q && save({ plan: q }), ["CH", "FR"].includes(pays) && save({ country: pays }), go(`${base}/${store.me.user?.free ? "etablissement" : "tarif"}`))} />
+      <${Choice} icon="plus" t="Non, je crée mon établissement" s="Choisissez votre offre, puis invitez l'équipe" onClick=${() => (q && save({ plan: q }), go(`${base}/${store.me.user?.free ? "etablissement" : "tarif"}`))} />
       <${Choice} icon="users" t="Oui, je rejoins une équipe" s="Avec le lien envoyé par l'équipe" onClick=${() => go(`${base}/equipe`)} /><//>`;
   }
   return html`<${TeamStep} r=${r} back=${r.create ? base : "/inscription"} />`;
 }
 
 const create = async () => {
-  await post("/setup", { name: draft.name, estName: draft.estName, address: draft.address, plan: draft.plan, period: draft.period, country: draft.country || payCountry() });
+  await post("/setup", { name: draft.name, estName: draft.estName, address: draft.address, plan: draft.plan, period: draft.period, country: payCountry() });
   clear();
   await refreshMe();
   go("/");
@@ -230,7 +230,7 @@ function InvitePreview({ token, chosen }) {
 }
 
 function PlanStep({ base }) {
-  const [v, setV] = useState({ plan: draft.plan, period: draft.period, country: draft.country || payCountry() });
+  const [v, setV] = useState({ plan: draft.plan, period: draft.period, country: payCountry() });
   return html`<${Page} step=${3} of=${store.me.user ? 4 : 5} back=${base} title="Votre offre" sub="Vous réglez à la fin, une fois votre établissement créé.">
     <${PlanPicker} value=${v} onChange=${setV} />
     <button class="btn brand block big" style="margin-top:8px" onClick=${() => (save(v), go(`${base}/etablissement`))}>Continuer avec ${PLANS[v.plan].label}</button><//>`;

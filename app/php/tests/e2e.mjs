@@ -53,7 +53,7 @@ if (process.env.E2E_URL) {
   await enterCode(page, email);
   await page.getByText("Réglez votre offre").waitFor();
   assert.equal(await page.title(), "Abonnement · Chez Paul · Rushly");
-  assert.ok(await page.getByText("49 CHF").isVisible());
+  assert.ok(await page.getByText("49 CHF").isVisible()); assert.ok(!(await page.locator("#app").innerText()).includes("€"), "un seul prix visible");
   const est = (await page.evaluate(() => fetch("/api/me").then((r) => r.json()))).est;
   assert.equal(est.plan, null); assert.equal(est.wanted_plan, "essentiel"); assert.equal(est.country, "CH");
   // Retour du paiement : le webhook signé de Whop ouvre l'établissement

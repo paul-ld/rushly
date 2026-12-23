@@ -328,10 +328,10 @@ function routes_core(App $app): void {
     if (in_array($c['sub_status'], ['active', 'free'], true)) fail(400, 'Votre abonnement est déjà actif');
     $plan = body($req, 'plan') === 'essentiel' ? 'essentiel' : 'pro';
     $period = body($req, 'period') === 'year' ? 'year' : 'month';
-    $country = body($req, 'country') === 'FR' ? 'FR' : 'CH';
+    $country = $c['country'] === 'FR' ? 'FR' : 'CH'; // fixé à la création, jamais choisi au paiement
     $variant = (config('WHOP_PLANS', []) ?: [])[$country . '_' . ($plan === 'pro' ? 'SERVICE' : 'ESSENTIEL') . ($period === 'year' ? '_AN' : '_MOIS')] ?? '';
     if (!config('WHOP_API_KEY') || !$variant) fail(503, 'Le paiement en ligne sera bientôt disponible');
-    run('UPDATE establishments SET plan = ?, wanted_period = ?, country = ? WHERE id = ?', $plan, $period, $country, $c['id']);
+    run('UPDATE establishments SET plan = ?, wanted_period = ? WHERE id = ?', $plan, $period, $c['id']);
     $ch = curl_init(rtrim((string) config('WHOP_API', 'https://api.whop.com/api/v1'), '/') . '/checkout_configurations');
     curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20,
       CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . config('WHOP_API_KEY'), 'Content-Type: application/json', 'Api-Version-Date: 2026-11-13-1'],
