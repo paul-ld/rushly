@@ -8,8 +8,9 @@ const INFO_KINDS = ['plat', 'epuise', 'allergie', 'vip', 'consigne'];
 
 function zoneOf($z) { return $z === 'Terrasse' ? 'Salle' : $z; }
 function isMine(array $t, array $m): bool { return $t['assignee_id'] === $m['id'] || (!$t['assignee_id'] && in_array($t['post'], postsOf($m), true)); }
-/** Les extras ne voient les tâches qu'une fois leur arrivée pointée */
-function canSeeTasks(Req $req, array $m): bool { return $m['role'] !== 'extra' || !!get("SELECT 1 FROM punches WHERE member_id = ? AND status = 'open'", $m['id']); }
+/** Un extra voit l'écran des employés de 1 h avant à 1 h après sa mission (voir shiftOf) */
+function canSeeTasks(Req $req, array $m): bool { return $m['role'] !== 'extra' || ($req->shift['state'] ?? null) === 'active'; }
+function needShift(Req $req, array $m): void { if (!canSeeTasks($req, $m)) fail(403, "Cet écran s'ouvre 1 h avant votre service"); }
 
 function templateMatches(array $t, array $svc): bool {
   $d = ((int) date('w', intdiv($svc['start'], 1000)) + 6) % 7;
@@ -82,7 +83,8 @@ function infosToday(array $est): array {
 
 function routes_service(App $app): void {
   $app->get('/api/home', function (Req $req, Res $res) {
-    $m = need($req); $est = $req->est; $svc = currentService($est);
+    $m = need($req); $est = $req->est; $svc = serviceFor($req);
+    needShift($req, $m);
     ensureGenerated($est, $svc['key']);
     $t = now(); $mgr = in_array($m['role'], MANAGERS, true); $n = nameMap($est['id']);
     $late = array_slice(array_values(array_filter(all('SELECT * FROM tasks WHERE est_id = ? AND service_key = ? AND done_at IS NULL AND due_at < ? ORDER BY due_at', $est['id'], $svc['key'], $t),
@@ -95,7 +97,7 @@ function routes_service(App $app): void {
       'staff' => get("SELECT COUNT(*) n FROM members WHERE est_id = ? AND active = 1 AND role IN ('manager','employee')", $est['id'])['n'],
       'incidents' => array_slice($inc, 0, 3),
       'incidents_total' => count($inc),
-      'late' => canSeeTasks($req, $m) ? $late : [],
+      'late' => $late,
       'checklists' => checklistsOf($est, $svc['key'], fn($h) => $mgr || in_array(zoneOf($h['zone']), postsOf($m), true)),
       'handover' => latestHandover($est, $m),
       'infos' => infosToday($est),
@@ -109,7 +111,7 @@ function routes_service(App $app): void {
   });
 
   $app->get('/api/tasks', function (Req $req, Res $res) {
-    $m = need($req); $est = $req->est; $svc = currentService($est);
+    $m = need($req); $est = $req->est; $svc = serviceFor($req);
     ensureGenerated($est, $svc['key']);
     if (!canSeeTasks($req, $m)) { $res->json(['service' => $svc, 'hidden' => true, 'late' => [], 'checklists' => [], 'todo' => [], 'done' => []]); return; }
     $scope = truthy($req->query['scope'] ?? null) ? $req->query['scope'] : 'mine';
@@ -130,9 +132,10 @@ function routes_service(App $app): void {
 
   $app->get('/api/checklists/:id', function (Req $req, Res $res) {
     $me = need($req);
+    needShift($req, $me);
     $c = get('SELECT * FROM checklists WHERE id = ? AND est_id = ?', idnum($req->params['id']), $req->est['id']);
     if (!$c) fail(404, 'Checklist introuvable');
-    if (canSeeTasks($req, $me)) markChecklistOpen($c['id'], $me);
+    markChecklistOpen($c['id'], $me);
     $n = nameMap($req->est['id']);
     $res->json(array_merge($c, [
       'pace' => paceInfo($req->est, $me, $c),
@@ -160,7 +163,7 @@ function routes_service(App $app): void {
 
   $app->post('/api/tasks/:id/toggle', function (Req $req, Res $res) {
     $me = need($req);
-    if (!canSeeTasks($req, $me)) fail(403, 'Pointez votre arrivée pour voir les tâches');
+    if (!canSeeTasks($req, $me)) fail(403, "Les tâches s'ouvrent 1 h avant votre service");
     $t = get('SELECT * FROM tasks WHERE id = ? AND est_id = ?', idnum($req->params['id']), $req->est['id']);
     if (!$t) fail(404, 'Tâche introuvable');
     if ($t['done_at']) {
@@ -233,7 +236,7 @@ function routes_service(App $app): void {
   });
 
   $app->get('/api/incidents', function (Req $req, Res $res) {
-    need($req); $n = nameMap($req->est['id']);
+    needShift($req, need($req)); $n = nameMap($req->est['id']);
     $o = fn($c) => array_merge($c, ['by' => $n[$c['created_by']] ?? null, 'resolved_name' => $n[$c['resolved_by']] ?? null]);
     $res->json([
       'open' => array_map($o, all("SELECT * FROM incidents WHERE est_id = ? AND status = 'ouvert' ORDER BY urgent DESC, created_at DESC", $req->est['id'])),
@@ -256,7 +259,7 @@ function routes_service(App $app): void {
     if (!in_array($o['category'] ?? null, INCIDENT_CATS, true)) fail(400, 'Catégorie obligatoire');
     $title = slice(trim(s($o['title'] ?? null)), 120);
     if (!$title) fail(400, 'Titre obligatoire');
-    $svc = currentService($req->est); $urgent = truthy($o['urgent'] ?? null);
+    $svc = serviceFor($req); $urgent = truthy($o['urgent'] ?? null);
     $photo = truthy($o['photo'] ?? null) ? saveFile($req->est['id'], null, 'photo', $o['photo'], 'incident.jpg') : null;
     $id = run('INSERT INTO incidents (est_id, service_key, category, title, description, photo_file, urgent, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
       $req->est['id'], $svc['key'], $o['category'], $title, slice(s($o['description'] ?? null), 1000), $photo, $urgent ? 1 : 0, $me['id'], now())['lastInsertRowid'];
@@ -274,7 +277,7 @@ function routes_service(App $app): void {
     $res->json(['ok' => true]);
   });
   $app->post('/api/incidents/:id/resolve', function (Req $req, Res $res) {
-    $me = need($req, STAFF);
+    $me = need($req, [...STAFF, 'extra']); needShift($req, $me);
     $o = get('SELECT * FROM incidents WHERE id = ? AND est_id = ?', idnum($req->params['id']), $req->est['id']);
     if (!$o) fail(404, 'Incident introuvable');
     $text = slice(trim(s(body($req, 'resolution'))), 300);
@@ -309,7 +312,7 @@ function routes_service(App $app): void {
   };
   $app->put('/api/handover/draft', function (Req $req, Res $res) use ($saveHandover) { $saveHandover($req, false); $res->json(['ok' => true]); });
   $app->post('/api/handover/publish', function (Req $req, Res $res) use ($saveHandover) { $saveHandover($req, true); $res->json(['ok' => true]); });
-  $app->get('/api/handover/latest', function (Req $req, Res $res) { $me = need($req); $res->json(latestHandover($req->est, $me)); });
+  $app->get('/api/handover/latest', function (Req $req, Res $res) { $me = need($req); needShift($req, $me); $res->json(latestHandover($req->est, $me)); });
   $app->post('/api/handover/:id/read', function (Req $req, Res $res) {
     $me = need($req);
     $h = get('SELECT id FROM handovers WHERE id = ? AND est_id = ?', idnum($req->params['id']), $req->est['id']);

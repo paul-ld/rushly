@@ -100,6 +100,41 @@ function previousServiceKey(array $est, string $key): ?string {
   return null;
 }
 
+/* ------------------------------------------------------------ Service d'un extra
+   Son écran de service (le même que celui d'un employé) s'ouvre 1 h avant le début de sa mission confirmée et se
+   ferme 1 h après la fin. Il peut ensuite le rallonger, 1 h à la fois. Un extra pointé sans mission dans Rushly
+   voit aussi l'écran, tant qu'il n'a pas pointé son départ. */
+const SHIFT_MARGIN = 3600000;
+const EXTEND_STEP = 3600000;
+const EXTEND_LIMIT = 3 * 3600000;    // le bouton « Rallonger » reste proposé 3 h après la fermeture
+const PUNCH_ONLY_MAX = 16 * 3600000; // un départ oublié n'ouvre pas l'écran pour toujours
+function shiftOf(?array $est, ?array $m, ?int $t = null): ?array {
+  if (!$est || ($m['role'] ?? null) !== 'extra') return null;
+  $t ??= now(); $active = null; $ended = null;
+  $in = get("SELECT in_at FROM punches WHERE member_id = ? AND status = 'open'", $m['id'])['in_at'] ?? null;
+  foreach (all("SELECT q.id, q.date, q.start, q.end, q.post, r.extended_until FROM dispo_responses r JOIN dispo_requests q ON q.id = r.request_id
+      WHERE r.member_id = ? AND q.est_id = ? AND r.status = 'confirmed' AND q.status != 'annulée' AND q.date BETWEEN ? AND ? ORDER BY q.date, q.start",
+      $m['id'], $est['id'], localDate($t - 2 * DAY), localDate($t + DAY)) as $q) {
+    $start = at($q['date'], $q['start']); $end = at($q['date'], $q['end']);
+    if ($end <= $start) $end += DAY;
+    $until = max($end + SHIFT_MARGIN, $q['extended_until'] ?? 0);
+    $s = ['request_id' => $q['id'], 'post' => $q['post'], 'start' => $start, 'end' => $end, 'until' => $until, 'extended' => !!$q['extended_until']];
+    if ($t >= $start - SHIFT_MARGIN && $t < $until) $active ??= $s;
+    elseif ($t >= $until && ($t < $until + EXTEND_LIMIT || ($in && $in >= $start - SHIFT_MARGIN && $in < $until))) $ended = $s;
+  }
+  if ($active) return ['state' => 'active'] + $active;
+  if ($ended) return ['state' => 'ended'] + $ended;
+  if ($in && $t - $in < PUNCH_ONLY_MAX) return ['state' => 'active', 'request_id' => null, 'post' => '', 'start' => $in, 'end' => null, 'until' => null, 'extended' => false];
+  return null;
+}
+/** Le service affiché : pour un extra, toujours celui de sa mission, même s'il arrive en avance ou finit tard */
+function serviceFor(Req $req): array {
+  $s = $req->shift;
+  if (($s['state'] ?? null) !== 'active' || !$s['end']) return currentService($req->est);
+  $svc = currentService($req->est, min(max(now(), $s['start']), $s['end']));
+  return $svc['start'] >= $s['end'] && $svc['prev'] ? currentService($req->est, $svc['prev']['end']) : $svc;
+}
+
 /* ------------------------------------------------------------ Équipe */
 function managersOf(int $est): array { return pluck(all("SELECT id FROM members WHERE est_id = ? AND active = 1 AND role IN ('owner','manager')", $est), 'id'); }
 function postsOf(array $m): array { return array_values(array_filter(array_map('trim', explode(',', s($m['post'] ?? ''))), fn($x) => $x !== '')); }
@@ -150,12 +185,36 @@ function deleteFile(?int $id): void {
 }
 
 /* ------------------------------------------------------------ SMS (Twilio). Sans Twilio : journal privé, jamais dans la réponse. */
+/** Identifiant de connexion : numéro de téléphone (code par SMS) ou adresse e-mail (code par e-mail).
+    Il est gardé dans users.phone, unique dans les deux cas. */
+function loginId(Req $req): string {
+  if (!truthy(body($req, 'email'))) return normPhone(body($req, 'phone'));
+  $e = strtolower(trim(s(body($req, 'email'))));
+  if (strlen($e) > 120 || !preg_match('/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/D', $e)) fail(400, 'Adresse e-mail invalide');
+  return $e;
+}
+function sendTo(string $id, string $subject, string $text): void { str_contains($id, '@') ? sendMail($id, $subject, $text) : sendSms($id, $text); }
+/** E-mail envoyé par l'hébergement (mail() d'OVH, sans abonnement). MAIL_FROM = 'log' : écrit dans logs/mail.log, pour les essais. */
+function mailFrom(): string {
+  $host = parse_url((string) config('APP_URL', ''), PHP_URL_HOST) ?: 'rushly.ch';
+  return (string) config('MAIL_FROM', 'noreply@' . preg_replace('/^(app|www)\./', '', $host));
+}
+function sendMail(string $to, string $subject, string $text): void {
+  $from = mailFrom();
+  if ($from === 'log' || is_dev()) { log_line('mail.log', "→ $to : $text"); return; }
+  $utf8 = fn($t) => '=?UTF-8?B?' . base64_encode(str_replace(["\r", "\n"], ' ', $t)) . '?=';
+  $headers = ['From' => "Rushly <$from>", 'MIME-Version' => '1.0', 'Content-Type' => 'text/plain; charset=UTF-8', 'Content-Transfer-Encoding' => 'base64', 'Auto-Submitted' => 'auto-generated'];
+  if ($c = config('CONTACT_EMAIL')) $headers['Reply-To'] = $c;
+  if (!@mail($to, $utf8($subject), chunk_split(base64_encode($text)), $headers, '-f' . $from)) {
+    log_line('error.log', "e-mail refusé par le serveur → $to"); fail(502, "L'envoi de l'e-mail a échoué");
+  }
+}
 function sendSms(string $to, string $text): void {
   $sid = config('TWILIO_SID');
   if (!$sid) { log_line('sms.log', "→ $to : $text"); return; }
   $ch = curl_init("https://api.twilio.com/2010-04-01/Accounts/$sid/Messages.json");
   curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15,
-    CURLOPT_USERPWD => $sid . ':' . config('TWILIO_TOKEN'), CURLOPT_POSTFIELDS => http_build_query(['To' => $to, 'From' => config('TWILIO_FROM'), 'Body' => $text])]);
+    CURLOPT_USERPWD => $sid . ':' . config('TWILIO_TOKEN'), CURLOPT_POSTFIELDS => http_build_query(['To' => $to, (str_starts_with((string) config('TWILIO_FROM'), 'MG') ? 'MessagingServiceSid' : 'From') => config('TWILIO_FROM'), 'Body' => $text])]);
   $out = curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
   if ($code < 200 || $code >= 300) { log_line('error.log', "SMS $code $out"); fail(502, "L'envoi du SMS a échoué"); }
 }
@@ -226,6 +285,10 @@ function authenticate(Req $req, Res $res): bool {
     $a = $actor ? get("SELECT * FROM sessions WHERE token = ? AND kind = 'actor' AND est_id = ? AND expires > ?", $actor, $s['est_id'], now()) : null;
     if ($a) $req->member = get('SELECT m.*, u.name, u.phone FROM members m JOIN users u ON u.id = m.user_id WHERE m.id = ? AND m.active = 1', $a['member_id']);
   }
+  $req->shift = shiftOf($req->est, $req->member);
+  // Pendant la mission, « mes tâches » comprend le poste de la mission en plus de ses postes habituels
+  if (($req->shift['state'] ?? null) === 'active' && $req->shift['post'])
+    $req->member['post'] = implode(',', array_unique([zoneOf($req->shift['post']), ...postsOf($req->member)]));
   return true;
 }
 function effectivePlan(?array $est): ?string {

@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS establishments (
   plan VARCHAR(32) DEFAULT 'pro', sub_status VARCHAR(32) DEFAULT 'trial', trial_ends BIGINT,
   stripe_customer VARCHAR(255), stripe_sub VARCHAR(255), created_at BIGINT, wifi_ip VARCHAR(64)
 );
-CREATE TABLE IF NOT EXISTS users (id INT AUTO_INCREMENT PRIMARY KEY, phone VARCHAR(32) NOT NULL UNIQUE, name VARCHAR(255) DEFAULT '', created_at BIGINT);
+CREATE TABLE IF NOT EXISTS users (id INT AUTO_INCREMENT PRIMARY KEY, phone VARCHAR(128) NOT NULL UNIQUE, name VARCHAR(255) DEFAULT '', created_at BIGINT);
 CREATE TABLE IF NOT EXISTS members (
   id INT AUTO_INCREMENT PRIMARY KEY, est_id INT NOT NULL, user_id INT NOT NULL,
   role VARCHAR(16) NOT NULL, post VARCHAR(255) DEFAULT '', pin_hash VARCHAR(255), favorite TINYINT DEFAULT 0, active TINYINT DEFAULT 1,
@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS members (
   FOREIGN KEY (est_id) REFERENCES establishments(id), FOREIGN KEY (user_id) REFERENCES users(id)
 );
 CREATE TABLE IF NOT EXISTS invites (token VARCHAR(64) PRIMARY KEY, est_id INT, role VARCHAR(16), post VARCHAR(255), invited_by INT, created_at BIGINT);
-CREATE TABLE IF NOT EXISTS sms_codes (phone VARCHAR(32) PRIMARY KEY, code_hash VARCHAR(64), expires BIGINT, attempts INT DEFAULT 0, sent_at BIGINT);
+CREATE TABLE IF NOT EXISTS sms_codes (phone VARCHAR(128) PRIMARY KEY, code_hash VARCHAR(64), expires BIGINT, attempts INT DEFAULT 0, sent_at BIGINT);
 CREATE TABLE IF NOT EXISTS sessions (token VARCHAR(64) PRIMARY KEY, user_id INT, est_id INT, kind VARCHAR(16) DEFAULT 'user', member_id INT, expires BIGINT, created_at BIGINT, KEY (expires));
 
 CREATE TABLE IF NOT EXISTS templates (
@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS dispo_requests (
   id INT AUTO_INCREMENT PRIMARY KEY, est_id INT, date VARCHAR(10), start VARCHAR(5), `end` VARCHAR(5), post VARCHAR(255), count INT, note VARCHAR(1000),
   mode VARCHAR(16), created_by INT, created_at BIGINT, broadcast_all_at BIGINT, status VARCHAR(16) DEFAULT 'ouverte', KEY (est_id)
 );
-CREATE TABLE IF NOT EXISTS dispo_responses (id INT AUTO_INCREMENT PRIMARY KEY, request_id INT, member_id INT, answer VARCHAR(16), status VARCHAR(16), at BIGINT, UNIQUE KEY (request_id, member_id));
+CREATE TABLE IF NOT EXISTS dispo_responses (id INT AUTO_INCREMENT PRIMARY KEY, request_id INT, member_id INT, answer VARCHAR(16), status VARCHAR(16), at BIGINT, extended_until BIGINT, UNIQUE KEY (request_id, member_id));
 CREATE TABLE IF NOT EXISTS messages (id INT AUTO_INCREMENT PRIMARY KEY, est_id INT, thread VARCHAR(64), from_id INT, text TEXT, at BIGINT, KEY (est_id, thread));
 
 CREATE TABLE IF NOT EXISTS files (id INT AUTO_INCREMENT PRIMARY KEY, est_id INT, owner_user INT, kind VARCHAR(32), name VARCHAR(255), mime VARCHAR(64), iv VARCHAR(64), tag VARCHAR(64), size INT, created_at BIGINT);
