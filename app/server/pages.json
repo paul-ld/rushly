@@ -2,7 +2,7 @@
   "/": { "title": "Rushly · Connexion à l'application des restaurants", "description": "Connectez-vous à Rushly sans mot de passe : checklists, incidents, passation, pointage, congés et extras du restaurant." },
   "/connexion": { "title": "Se connecter à Rushly", "description": "Retrouvez votre équipe et votre service avec un simple code, sans mot de passe." },
   "/inscription": { "title": "Créer un compte Rushly · Gérant, manager, employé ou extra", "description": "Créez votre compte Rushly en une minute : rejoignez l'équipe de votre restaurant ou ouvrez votre établissement." },
-  "/inscription/gerant": { "title": "Rushly pour les gérants de restaurant · Créer un compte", "description": "Gérez le service, les heures, les congés, l'hygiène et les extras de votre restaurant. Dès 49 CHF ou 39 € par mois et par établissement." },
+  "/inscription/gerant": { "title": "Rushly pour les gérants de restaurant · Créer un compte", "description": "Gérez le service, les heures, les congés, l'hygiène et les extras de votre restaurant." },
   "/inscription/manager": { "title": "Rushly pour les managers de restaurant · Créer un compte", "description": "Pilotez le service : tâches, incidents, passation, pointages et demandes d'extras dans une seule application." },
   "/inscription/employe": { "title": "Rushly pour les employés de restaurant · Rejoindre mon équipe", "description": "Rejoignez votre équipe avec le lien de votre responsable : tâches du service, heures, congés et points." },
   "/inscription/extra": { "title": "Rushly pour les extras en restauration · Rejoindre une équipe", "description": "Recevez les demandes de mission des restaurants, répondez en une touche et gardez votre dossier au même endroit." }

@@ -90,10 +90,10 @@ await hook("membership.activated", "mem_2", { est_id: String(est), plan: "pro" }
 ok("Whop : page de paiement, webhook signé, activation, résiliation, fausse signature refusée");
 // 2e établissement du même gérant : code promo
 await api("POST", "/api/setup", { estName: "Chez Paul 2", country: "FR" });
-r = await api("POST", "/api/billing/checkout", { plan: "pro", period: "year", country: "FR" });
+r = await api("POST", "/api/billing/checkout", { plan: "pro", period: "year", country: "CH" });
 assert.equal(r.json.url, "https://whop.com/checkout/plan_a?session=ch_1&promoCode=MULTI20"); assert.equal(asked.at(-1).variant_id, "plan_b");
 await api("POST", "/api/switch", { est_id: est }); whop.close();
-ok("-20 % à partir du 2e établissement");
+ok("-20 % à partir du 2e établissement, tarif du pays de l'établissement même si la demande en indique un autre");
 
 // 2. Sans X-Rush, les écritures sont refusées ; X-Demo-As est ignoré hors développement
 r = await api("POST", "/api/profile", { name: "x" }, { "X-Rush": "" });
