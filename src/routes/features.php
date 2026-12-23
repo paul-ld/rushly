@@ -182,7 +182,7 @@ function routes_features(App $app): void {
   });
 
   $app->get('/api/overtime', function (Req $req, Res $res) {
-    need($req, MANAGERS, pro: true);
+    need($req, MANAGERS);
     $f = isoDay($req->query['from'] ?? null); $t = isoDay($req->query['to'] ?? null);
     $from = $f ? dayStartOf($f) : monthStart();
     $to = $t ? dayStartOf($t) + DAY : now();
@@ -191,7 +191,7 @@ function routes_features(App $app): void {
   });
 
   $app->get('/api/punches/days', function (Req $req, Res $res) {
-    $me = need($req, [], pro: true);
+    $me = need($req);
     $q = $req->query['month'] ?? null;
     $month = (is_string($q) && preg_match('/^\d{4}-\d\d$/', $q)) ? $q : monthOf();
     [$a, $b] = monthRange($month);
@@ -205,7 +205,7 @@ function routes_features(App $app): void {
   });
 
   $app->get('/api/punches/mine', function (Req $req, Res $res) {
-    $me = need($req, [], pro: true);
+    $me = need($req);
     $f = isoDay($req->query['from'] ?? null); $t = isoDay($req->query['to'] ?? null);
     $from = $f ? dayStartOf($f) : weekStart(now());
     $to = $t ? dayStartOf($t) + DAY : now() + DAY;

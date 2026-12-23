@@ -18,12 +18,11 @@ function config(?string $k = null, $default = null) {
   if ($c === null) {
     $f = data_dir() . '/config.php';
     $c = is_file($f) ? (require $f) : [];
-    foreach (['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASS', 'APP_URL', 'TWILIO_SID', 'TWILIO_TOKEN', 'TWILIO_FROM', 'MAIL_FROM', 'STRIPE_SECRET_KEY',
-      'STRIPE_WEBHOOK_SECRET', 'CONTACT_EMAIL', 'VAPID_SUBJECT', 'TIMEZONE', 'DEV', 'DOC_RETENTION_MONTHS'] as $e)
+    foreach (['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASS', 'APP_URL', 'TWILIO_SID', 'TWILIO_TOKEN', 'TWILIO_FROM', 'MAIL_FROM', 'WHOP_API_KEY',
+      'WHOP_WEBHOOK_SECRET', 'WHOP_COMPANY_ID', 'WHOP_API', 'CONTACT_EMAIL', 'VAPID_SUBJECT', 'TIMEZONE', 'DEV', 'DOC_RETENTION_MONTHS'] as $e)
       if (getenv("RUSHLY_$e") !== false) $c[$e] = getenv("RUSHLY_$e");
   }
   if ($k === null) return $c;
-  if (str_starts_with($k, 'STRIPE_PRICE_')) return $c[$k] ?? getenv("RUSHLY_$k") ?: $default;
   $v = $c[$k] ?? null;
   return ($v === null || $v === '') ? $default : $v;
 }
@@ -50,7 +49,7 @@ function db(): PDO {
   return $pdo;
 }
 function migrate(PDO $pdo): void {
-  $version = 4;
+  $version = 5;
   try {
     $v = (int) $pdo->query("SELECT v FROM kv WHERE k = 'schema'")->fetchColumn();
     if ($v >= $version) return;
@@ -58,7 +57,8 @@ function migrate(PDO $pdo): void {
   foreach (array_filter(array_map('trim', explode(";\n", preg_replace('/^--.*$/m', '', file_get_contents(__DIR__ . '/schema.sql'))))) as $sql)
     $pdo->exec($sql . ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin');
   // Colonnes ajoutées depuis : une base déjà en ligne n'est pas recréée, on la complète
-  foreach (['dispo_responses' => ['extended_until' => 'BIGINT'], 'establishments' => ['wanted_period' => "VARCHAR(8) DEFAULT 'month'"]] as $table => $cols)
+  foreach (['dispo_responses' => ['extended_until' => 'BIGINT'], 'users' => ['pass_hash' => 'VARCHAR(255)'],
+    'establishments' => ['wanted_period' => "VARCHAR(8) DEFAULT 'month'", 'country' => "VARCHAR(2) DEFAULT 'CH'", 'whop_membership' => 'VARCHAR(64)', 'whop_url' => 'VARCHAR(500)']] as $table => $cols)
     foreach ($cols as $col => $type)
       if (!$pdo->query("SHOW COLUMNS FROM `$table` LIKE '$col'")->fetch())
         try { $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$col` $type"); }
