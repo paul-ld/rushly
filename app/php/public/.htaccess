@@ -22,6 +22,8 @@ RewriteRule ^ index.php [L,QSA]
 # L'en-tête Authorization n'est pas transmis à PHP par défaut
 SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
 
+AddType application/manifest+json .webmanifest
+
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "same-origin"

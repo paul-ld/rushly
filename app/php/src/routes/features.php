@@ -156,6 +156,7 @@ function homeExtras(Req $req, array $m): array {
   $today = localDate();
   $out['away_today'] = array_map(fn($l) => ['name' => $l['name'], 'type' => LEAVE_TYPES[$l['type']] ?? null],
     all("SELECT l.*, u.name FROM leaves l JOIN members m ON m.id = l.member_id JOIN users u ON u.id = m.user_id WHERE l.est_id = ? AND l.status = 'approved' AND l.start_date <= ? AND l.end_date >= ?", $est['id'], $today, $today));
+  $out['next_shift'] = nextShift($est['id'], $m['id']);
   return $out;
 }
 

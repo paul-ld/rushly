@@ -130,7 +130,7 @@ export function HoursPage() {
     <${Calendar} from=${range.from} to=${range.to} onChange=${(from, to) => setRange({ from, to })} onMonth=${setMonth}
       marks=${days?.days || {}} markLabel=${(ms) => `${dur(ms)} validées`} presetList=${p} />
     <div class="split" style="margin:14px 0">
-      <a class="btn small" href=${`/api/punches/export.csv?${q}`}><${Icon} n="download" s=${18} />CSV</a>
+      <a class="btn small" href=${`/api/punches/export.csv?${q}`}><${Icon} n="download" s=${18} />Excel</a>
       <a class="btn small" href=${`/print/hours?${q}`} target="_blank" rel="noopener"><${Icon} n="file" s=${18} />PDF</a></div>
     <${OvertimeCard} data=${ot} />
     ${data

@@ -61,4 +61,17 @@ export function seedFeatures(est, m) {
   leave("Inès", "conges", 40, 47, "approved", "", m.Karim);
   leave("Inès", "recup", -6, -6, "approved", "", m.Karim);
   leave("Karim", "conges", 60, 66, "approved", "", m.Sarah);
+
+  // Planning : semaine passée et semaine en cours publiées, semaine prochaine en brouillon
+  const monday = -((new Date(now).getDay() + 6) % 7);
+  const shift = (who, d, a, b, post, published) =>
+    run("INSERT INTO shifts (est_id, member_id, date, start_hm, end_hm, post, published, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+      est, m[who], day(d), a, b, post, published, m.Karim, now - 4 * DAY);
+  for (const w of [-1, 0, 1]) {
+    const pub = w < 1 ? 1 : 0, at0 = monday + w * 7;
+    for (const d of [1, 2, 3, 4, 5]) shift("Tom", at0 + d, "17:00", "23:30", "Bar", pub);
+    for (const d of [0, 1, 3, 4, 5]) if (at0 + d !== -6) shift("Inès", at0 + d, "10:30", "17:30", "Salle", pub);
+    for (const d of [2, 4, 5, 6]) shift("Léa", at0 + d, "18:00", "23:30", "Salle", pub);
+    for (const d of [0, 1, 2, 4, 5]) shift("Karim", at0 + d, "10:00", "18:00", "", pub);
+  }
 }

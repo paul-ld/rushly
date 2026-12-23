@@ -1,6 +1,8 @@
 // Rushly : application (Preact + htm intégrés).
 // Fichier reconstruit depuis la version compilée : les noms courts viennent de la minification.
 import { Login, SignUp, Join, StartCard, PhoneInput, defaultCountry, fullPhone, phoneOk, emailOk, cleanEmail, Billing, PasswordCard } from "./signup.js";
+import { PlanningPage, PlanningCard, ExportsPage } from "./planning.js";
+import { InstallCard, InstallPage, Offline, OfflineBar } from "./install.js";
 import {
   HoursPage, MyHoursPage, LeavesPage, LeaderboardPage, HomeExtras, PaceBanner, paceBlocked, durationHint, MIN_OPTIONS, minLabel,
   pointsToast, OtBadge,
@@ -785,7 +787,7 @@ function hn() {
 }
 // Adresses publiques sans « # » (Google, liens de la page de présentation) : /inscription/extra devient #/inscription/extra
 if (new URLSearchParams(location.search).get("paye")) history.replaceState(null, "", "/#/abonnement?ok=1"); // retour du paiement Whop
-if (/^\/(inscription|connexion|rejoindre)(\/|$)/.test(location.pathname) && !location.hash)
+if (/^\/(inscription|connexion|rejoindre|installer)(\/|$)/.test(location.pathname) && !location.hash)
   history.replaceState(null, "", "/#" + location.pathname + location.search);
 function fd() {
   let [t, e] = Q(location.hash.slice(1) || "/");
@@ -1285,6 +1287,7 @@ function Mr() {
 
     <${ShiftBanner} />
     <${StartCard} staff=${e.staff} />
+    <${PlanningCard} next=${e.next_shift} />
 
     <${HomeExtras} data=${e} />
 
@@ -3318,15 +3321,17 @@ function Jd() {
   return _`
     <${q} backTo="/" title=${t.est.name} sub=${`${ht[t.member.role]} \xB7 offre ${t.est.plan === "pro" ? "Service" : "Essentiel"}`} />
     <div class="grid2">
-      ${e && s("#/hygiene", "thermo", "Hygi\xE8ne", "brand")}
-      ${s("#/equipe", "users", "\xC9quipe", "blue")}
-      ${s("#/infos", "info", "Infos du jour", "green")}
+      ${s("#/planning", "calendar", "Planning", "brand")}
+      ${s("#/exports", "download", "Exports", "green")}
+      ${s("#/heures", "clock", "Heures")}
+      ${s("#/equipe", "users", "Équipe", "blue")}
+      ${s("#/conges", "sun", "Congés", "green")}
+      ${s("#/depointages", "tablet", "Dépointages")}
       ${s("#/modeles", "list", "Checklists")}
-      ${s("#/depointages", "clock", "D\xE9pointages")}
-      ${s("#/heures", "calendar", "Heures")}
-      ${s("#/conges", "sun", "Cong\xE9s", "green")}
-      ${t.est.settings.points_enabled && s("#/classement", "trophy", "Classement", "amber")}
+      ${s("#/infos", "info", "Infos du jour", "blue")}
+      ${e && s("#/hygiene", "thermo", "Hygiène", "brand")}
       ${e && s("#/extras", "userplus", "Extras", "brand")}
+      ${t.est.settings.points_enabled && s("#/classement", "trophy", "Classement", "amber")}
       ${s("#/historique", "file", "Historique")}
     </div>
     <div class="card flush" style="margin-top:16px">
@@ -3403,7 +3408,8 @@ function qd() {
     ${
       t.member.role !== "hr" &&
       _`<div class="card flush">
-      ${_`<a class="row" href="#/mes-heures"><${N} n="calendar" /><div class="grow t">Mes heures</div><${N} n="chev" /></a>`}
+      ${t.member.role !== "extra" && _`<a class="row" href="#/planning"><${N} n="calendar" /><div class="grow t">Mon planning</div><${N} n="chev" /></a>`}
+      ${_`<a class="row" href="#/mes-heures"><${N} n="clock" /><div class="grow t">Mes heures</div><${N} n="chev" /></a>`}
       ${t.member.role !== "extra" && _`<a class="row" href="#/conges"><${N} n="sun" /><div class="grow t">Mes congés</div><${N} n="chev" /></a>`}
       ${t.est.settings.points_enabled && ["employee", "extra"].includes(t.member.role) && _`<a class="row" href="#/classement"><${N} n="trophy" /><div class="grow t">Points et classement</div><${N} n="chev" /></a>`}
     </div>`
@@ -3434,6 +3440,7 @@ function qd() {
           )) && (c(""), ot());
         }}>OK</button></div></div>`
     }
+    <${InstallCard} />
     ${t.user && _`<${PasswordCard} />`}
     <div class="card"><label class="lbl" style="margin-top:0">Apparence</label>
       <div style="margin-bottom:-14px"><${Lt} value=${e} onChange=${i} options=${[
@@ -3716,20 +3723,15 @@ function Df({ path: t }) {
     : _`<${So} />`;
 }
 function kf() {
-  let { me: t, actor: e } = Ed(),
+  let { me: t, actor: e, offline: off } = Ed(),
     n = fd();
   ge(() => {
     document.title = pageTitle(n, t);
   }, [n, t]);
   if (
     (ge(() => {
-      ot().catch(() =>
-        _t({
-          me: {
-            user: null,
-          },
-        }),
-      );
+      // Sans réseau, on ne sait pas si la personne est connectée : écran « Pas de connexion », pas l'écran de connexion
+      ot().catch((err) => _t(err.status ? { me: { user: null } } : { offline: true }));
     }, [e?.token]),
     // Extra : l'écran de service s'ouvre et se ferme tout seul, sans recharger la page
     ge(() => {
@@ -3755,7 +3757,8 @@ function kf() {
     }, [t?.tablet]),
     !t)
   )
-    return _`<${Re} />`;
+    return n.split("?")[0] === "/installer" ? _`<${InstallPage} />` : off ? _`<${Offline} />` : _`<${Re} />`;
+  if (n.split("?")[0] === "/installer") return _`<${InstallPage} /><${hn} />`;
   if (t.tablet) return _`<${Df} path=${n} /><${hn} />`;
   let i = wr("/rejoindre/:token", n);
   if (i) return _`<${Join} token=${i.token} key=${i.token} /><${hn} />`;
@@ -3779,7 +3782,7 @@ function kf() {
     </div>
     ${p && u && l !== "/signaler" && _`<${hd} />`}
     ${p && _`<${_d} items=${r} path=${l} />`}
-    <${hn} />`;
+    <${OfflineBar} /><${hn} />`;
 }
 var nu, iu, ru, xf;
 // Titre de l'onglet, propre à chaque écran (historique, favoris). Les pages publiques ont aussi le leur côté serveur,
@@ -3788,7 +3791,7 @@ const TITLES = {
   "/taches": "Tâches", "/checklist": "Checklist", "/tache": "Nouvelle tâche", "/modeles": "Modèles de checklists", "/modele": "Modèle de checklist",
   "/signaler": "Signaler un incident", "/incidents": "Incidents", "/passation": "Passation", "/passation/rediger": "Rédiger la passation", "/infos": "Infos du jour",
   "/historique": "Historique", "/hygiene": "Hygiène HACCP", "/reception": "Réception de marchandises", "/depointages": "Dépointages à valider", "/heures": "Heures de l'équipe",
-  "/mes-heures": "Mes heures", "/conges": "Congés", "/classement": "Points et classement", "/equipe": "Équipe", "/extras": "Extras", "/extras/dispo": "Demander un extra",
+  "/planning": "Planning", "/exports": "Exports", "/installer": "Installer l'application", "/mes-heures": "Mes heures", "/conges": "Congés", "/classement": "Points et classement", "/equipe": "Équipe", "/extras": "Extras", "/extras/dispo": "Demander un extra",
   "/extras/demande": "Demande d'extra", "/messages": "Messages", "/demandes": "Demandes de mission", "/missions": "Mes missions", "/documents": "Mes documents", "/menu": "Menu",
   "/moi": "Mon profil", "/notifications": "Notifications", "/reglages": "Réglages", "/abonnement": "Abonnement", "/creer": "Créer un établissement",
   "/inscription": "Créer un compte", "/connexion": "Connexion", "/rejoindre": "Rejoindre une équipe",
@@ -3800,8 +3803,8 @@ const SIGNUP_TITLES = {
 function pageTitle(path, me) {
   let p = path.split("?")[0].split("/").filter(Boolean);
   if (me?.tablet) return "Tablette · Rushly";
-  if (me && !me.member && !["inscription", "rejoindre"].includes(p[0])) p = [me.user ? "inscription" : "connexion"];
-  if (me?.member && !me.est.plan && !["moi", "inscription", "rejoindre", "creer"].includes(p[0])) p = ["abonnement"];
+  if (me && !me.member && !["inscription", "rejoindre", "installer"].includes(p[0])) p = [me.user ? "inscription" : "connexion"];
+  if (me?.member && !me.est.plan && !["moi", "inscription", "rejoindre", "creer", "installer"].includes(p[0])) p = ["abonnement"];
   if (p[0] === "inscription" && p[1]) return `${SIGNUP_TITLES[p[2]] || SIGNUP_TITLES[p[1]] || "Créer un compte"} · Rushly`;
   let t = TITLES["/" + p.slice(0, 2).join("/")] || TITLES["/" + p[0]] || (me?.member?.role === "extra" && !inShift(me) ? "Demandes de mission" : "Accueil");
   return `${t} · ${me?.est?.name && me.member && p[0] !== "rejoindre" ? `${me.est.name} · ` : ""}Rushly`;
@@ -3929,6 +3932,8 @@ const SERVICE_SCREENS = ["/taches", "/checklist/", "/incidents", "/passation", "
     ["/depointages", Ud],
     ["/heures", HoursPage],
     ["/mes-heures", MyHoursPage],
+    ["/planning", PlanningPage],
+    ["/exports", ExportsPage],
     ["/conges", LeavesPage],
     ["/classement", LeaderboardPage],
     ["/equipe", Qd],

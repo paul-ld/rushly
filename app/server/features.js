@@ -2,6 +2,7 @@
 import {
   db, all, get, run, need, MANAGERS, hooks, DEFAULT_SETTINGS, notify, managersOf, allStaff, localDate, settingsOf, HttpError, fail,
 } from "./rushly.js";
+import { installPlanning, routesPlanning, nextShift, cell, sendCsv, period } from "./planning.js";
 
 const DAY = 864e5;
 const HOUR = 36e5;
@@ -29,6 +30,7 @@ CREATE INDEX IF NOT EXISTS leaves_est ON leaves(est_id, end_date);
 CREATE TABLE IF NOT EXISTS awards (est_id INTEGER, month TEXT, member_id INTEGER, points INTEGER, at INTEGER, PRIMARY KEY(est_id, month));
 CREATE INDEX IF NOT EXISTS tasks_done ON tasks(est_id, done_by, done_at);
 `);
+  installPlanning();
   for (const sql of ["ALTER TABLE tasks ADD COLUMN min_sec INTEGER DEFAULT 0", "ALTER TABLE members ADD COLUMN weekly_hours REAL"])
     try {
       db.exec(sql);
@@ -246,12 +248,14 @@ export function homeExtras(req, member) {
     "SELECT l.*, u.name FROM leaves l JOIN members m ON m.id = l.member_id JOIN users u ON u.id = m.user_id WHERE l.est_id = ? AND l.status = 'approved' AND l.start_date <= ? AND l.end_date >= ?",
     est.id, today, today,
   ).map((l) => ({ name: l.name, type: LEAVE_TYPES[l.type] }));
+  out.next_shift = nextShift(est.id, member.id);
   return out;
 }
 
 /* ---------------------------------------------------------------- Routes */
 
 export function routesFeatures(app) {
+  routesPlanning(app);
   // Classement
   app.get("/api/points", (req, res) => {
     const me = need(req, ["owner", "manager", "employee", "extra"]);
@@ -323,6 +327,14 @@ export function routesFeatures(app) {
       req.est.id, me.id, `${new Date().getFullYear()}-%`, localDate(),
     ).reduce((a, l) => a + leaveDays(l), 0);
     res.json({ items: rows.map((l) => leaveOut(l, n)), types: LEAVE_TYPES, taken_year: taken, team });
+  });
+
+  app.get("/api/leaves/export.csv", (req, res) => {
+    need(req, MANAGERS);
+    const [from, to] = period(req.query), n = names(req.est.id);
+    const rows = all("SELECT * FROM leaves WHERE est_id = ? AND status = 'approved' AND start_date <= ? AND end_date >= ? ORDER BY start_date, id", req.est.id, to, from);
+    sendCsv(res, `conges-${from}-${to}`, ["Nom", "Type", "Du", "Au", "Jours", "Demi-journée", "Message"], rows.map((l) => [
+      cell(n[l.member_id]), cell(LEAVE_TYPES[l.type] || l.type), l.start_date, l.end_date, String(leaveDays(l)).replace(".", ","), { am: "Matin", pm: "Après-midi" }[l.half] || "", cell(l.note)]));
   });
 
   app.post("/api/leaves", (req, res) => {

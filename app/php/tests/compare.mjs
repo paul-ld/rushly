@@ -112,6 +112,36 @@ await GET("none", "/api/invite/inconnu");
 await GET("karim", "/api/punches/export.csv?from=2026-01-01&to=2026-12-31");
 await GET("karim", "/print/hours?from=2026-01-01&to=2026-12-31");
 await GET("claire", "/print/haccp");
+// Planning et exports
+{
+  const iso = (n) => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const next = iso(7), far = iso(28);
+  for (const as of ["sarah", "karim", "tom", "julien", "claire", "none"]) for (const u of ["/api/planning", `/api/planning?week=${next}`, `/api/planning?week=${iso(-7)}`, "/api/planning?week=2026-02-31",
+    `/api/planning/export.csv?from=${iso(-14)}&to=${next}`, `/print/planning?from=${iso(-14)}&to=${next}`, "/api/leaves/export.csv?from=2026-06-01&to=2027-05-31"]) await GET(as, u);
+  await GET("karim", "/api/planning/export.csv?from=2026-06-01&to=2028-01-01");
+  await GET("karim", "/print/planning?from=2027-06-02&to=2027-06-01");
+  const S = "/api/planning/shifts", base = { member_id: 3, dates: [far, iso(29)], start: "18:00", end: "01:30", post: "Bar", note: "=1+1" };
+  for (const b of [{}, { ...base, member_id: 6 }, { ...base, start: "25:00" }, { ...base, end: "18:00" }, { ...base, dates: [] }, { ...base, dates: ["2026-02-31"] }, { ...base, dates: [iso(900)] }, base, base,
+    { ...base, dates: [iso(30)], start: "01:00", end: "05:00" }, { ...base, dates: [iso(30)], start: "01:30", end: "05:00" }]) await POST("karim", S, b);
+  await POST("tom", S, base);
+  await POST("karim", "/api/planning/publish", { week: far });
+  await POST("karim", "/api/planning/publish", { week: far });
+  await POST("tom", "/api/planning/publish", { week: far });
+  await GET("tom", `/api/planning?week=${far}`);
+  await GET("karim", `/api/planning/export.csv?from=${far}&to=${iso(35)}`);
+  const id = (await GET("karim", `/api/planning?week=${far}`)).shifts.find((s) => s.member_id === 3 && s.date === far)?.id;
+  await POST("karim", `${S}/${id}`, { ...base, date: far, start: "17:00" });
+  await POST("karim", `${S}/${id}`, { ...base, date: iso(29) });
+  await POST("karim", `${S}/${id}`, { ...base, member_id: 4, date: far });
+  await POST("tom", `${S}/${id}/delete`);
+  await POST("karim", `${S}/${id}/delete`);
+  await POST("karim", `${S}/${id}/delete`);
+  await POST("karim", "/api/planning/copy", { week: iso(35) });
+  await POST("karim", "/api/planning/copy", { week: iso(35) });
+  await POST("karim", "/api/planning/copy", { week: iso(90) });
+  await GET("karim", `/api/planning?week=${iso(35)}`);
+  for (const as of ["tom", "ines"]) { await GET(as, "/api/notifications"); await GET(as, "/api/home"); }
+}
 await GET("sarah", "/api/extras/6/zip");
 
 // Écriture (mêmes actions, dans le même ordre, sur les deux serveurs)

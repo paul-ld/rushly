@@ -1,4 +1,5 @@
 // Rushly : connexion, création de compte (rôle → équipe ou établissement → téléphone) et premiers pas.
+import { InstallCard, isInstalled } from "./install.js";
 import {
   html, useState, useEffect, useRef, useApi, useAction, post, toast, go, Icon, Loading, store, Sheet, Segmented, getQuery, refreshMe,
   ROLE_LABELS, enableNotifications, isManager,
@@ -116,7 +117,7 @@ export function Login() {
       await refreshMe();
       go(r.needsSetup ? "/inscription" : r.needsName ? "/moi?nom=1" : "/");
     }} footer=${html`<div class="card signup-link"><div class="grow"><div class="t">Pas encore de compte ?</div><div class="s">Gérant, manager, employé ou extra</div></div>
-      <a class="btn" href="#/inscription">Créer un compte</a></div>`} /></div>`;
+      <a class="btn" href="#/inscription">Créer un compte</a></div><${InstallCard} />`} /></div>`;
 }
 
 /* ---------------------------------------------------------------- Création de compte */
@@ -275,12 +276,11 @@ export function StartCard({ staff }) {
   const [, redraw] = useState(0);
   const [busy, run] = useAction();
   const push = "PushManager" in window && "Notification" in window;
-  const iphone = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
   const items = [
     isManager(me) && staff != null && { t: "Inviter votre équipe", s: "Un lien ou un QR code par rôle", ok: staff > (me.member.role === "manager" ? 1 : 0), on: () => go("/equipe?inviter=1") },
     { t: "Choisir votre code PIN", s: "Pour pointer sur la tablette", ok: me.member.has_pin, on: () => setPin("") },
-    push ? { t: "Activer les notifications", s: me.member.role === "extra" ? "Pour ne rater aucune demande de mission" : "Incidents urgents, congés, passation", ok: Notification.permission === "granted", on: async () => (await run(enableNotifications, "Notifications activées"), redraw(Math.random())) }
-      : iphone && { t: "Ajouter Rushly à l'écran d'accueil", s: "Dans Safari : Partager, puis « Sur l'écran d'accueil ». Nécessaire pour les notifications.", ok: false },
+    push && { t: "Activer les notifications", s: me.member.role === "extra" ? "Pour ne rater aucune demande de mission" : "Incidents urgents, congés, passation", ok: Notification.permission === "granted", on: async () => (await run(enableNotifications, "Notifications activées"), redraw(Math.random())) },
+    !document.getElementById("demo-bar") && { t: "Installer l'application", s: "Sur l'écran d'accueil, en plein écran", ok: isInstalled(), on: () => go("/installer") },
   ].filter(Boolean);
   if (hidden || me.tablet || items.every((i) => i.ok)) return null;
   return html`<div class="card"><div style="display:flex;align-items:center"><h3 class="grow">Pour bien démarrer</h3>
