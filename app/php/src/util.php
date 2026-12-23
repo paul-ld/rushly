@@ -201,7 +201,7 @@ function mailFrom(): string {
 }
 function sendMail(string $to, string $subject, string $text): void {
   $from = mailFrom();
-  if ($from === 'log' || is_dev()) { log_line('mail.log', "→ $to : $text"); return; }
+  if ($from === 'log' || is_dev()) { log_line('mail.log', "→ $to : " . str_replace("\n", ' ', $text)); return; }
   $utf8 = fn($t) => '=?UTF-8?B?' . base64_encode(str_replace(["\r", "\n"], ' ', $t)) . '?=';
   $headers = ['From' => "Rushly <$from>", 'MIME-Version' => '1.0', 'Content-Type' => 'text/plain; charset=UTF-8', 'Content-Transfer-Encoding' => 'base64', 'Auto-Submitted' => 'auto-generated'];
   if ($c = config('CONTACT_EMAIL')) $headers['Reply-To'] = $c;
@@ -268,7 +268,7 @@ function demoSession(Req $req): array|false|null {
 }
 /** Renvoie false si la requête est refusée (réponse déjà écrite) */
 function authenticate(Req $req, Res $res): bool {
-  if ($req->method !== 'GET' && $req->path !== '/api/stripe/webhook' && $req->get('X-Rush') !== '1') { $res->status(403)->json(['error' => 'Requête refusée']); return false; }
+  if ($req->method !== 'GET' && $req->path !== '/api/whop/webhook' && $req->get('X-Rush') !== '1') { $res->status(403)->json(['error' => 'Requête refusée']); return false; }
   $cookie = $_COOKIE[COOKIE] ?? null;
   $s = $cookie ? get('SELECT * FROM sessions WHERE token = ? AND expires > ?', $cookie, now()) : null;
   $demo = demoSession($req);
@@ -293,7 +293,9 @@ function authenticate(Req $req, Res $res): bool {
 }
 function effectivePlan(?array $est): ?string {
   if (!$est) return null;
-  if ($est['sub_status'] === 'trial') return $est['trial_ends'] > now() ? 'pro' : null;
+  if ($est['sub_status'] === 'trial') return // établissements créés avant les offres payantes
+    $est['trial_ends'] > now() ? 'pro' : null;
+  if ($est['sub_status'] === 'free') return 'pro'; // compte gratuit (FREE_ACCOUNTS dans config.php)
   return in_array($est['sub_status'], ['active', 'trialing', 'past_due'], true) ? $est['plan'] : null;
 }
 /** need(req, roles, {pro, billing}) */
@@ -302,8 +304,8 @@ function need(Req $req, array $roles = [], bool $pro = false, bool $billing = fa
   if ($roles && !in_array($req->member['role'], $roles, true)) fail(403, "Vous n'avez pas accès à cette fonction");
   if (!$billing) {
     $p = effectivePlan($req->est);
-    if (!$p) fail(402, "L'abonnement de l'établissement a expiré");
-    if ($pro && $p !== 'pro') fail(402, "Fonction réservée à l'offre Pro");
+    if (!$p) fail(402, "L'établissement n'a pas d'abonnement actif");
+    if ($pro && $p !== 'pro') fail(402, "Fonction réservée à l'offre Service");
   }
   return $req->member;
 }
@@ -312,9 +314,46 @@ function appUrl(Req $req): string {
   $https = ($_SERVER['HTTPS'] ?? '') === 'on' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
   return ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
 }
+/** Offre Essentiel : 15 salariés au plus (managers, employés, RH), sans extras */
+function checkSeat(int $estId, string $role, int $exceptMember = 0): void {
+  $est = get('SELECT * FROM establishments WHERE id = ?', $estId);
+  if (effectivePlan($est) !== 'essentiel') return;
+  if ($role === 'extra') fail(402, "Les extras font partie de l'offre Service");
+  if ($role === 'owner') return;
+  $n = get("SELECT COUNT(*) n FROM members WHERE est_id = ? AND active = 1 AND role IN ('manager','employee','hr') AND id <> ?", $estId, $exceptMember)['n'];
+  if ($n >= 15) fail(402, "L'offre Essentiel est limitée à 15 salariés");
+}
+function checkPassword($p): string {
+  $p = s($p);
+  if (mb_strlen($p) < 8 || strlen($p) > 72) fail(400, 'Le mot de passe doit faire au moins 8 caractères');
+  return $p;
+}
+/** Comptes gratuits : 'FREE_ACCOUNTS' => ['adresse e-mail' => 'empreinte du mot de passe'] dans config.php */
+function freeAccounts(): array { $a = config('FREE_ACCOUNTS', []); return is_array($a) ? array_change_key_case($a) : []; }
+function isFree(string $login): bool { return array_key_exists($login, freeAccounts()); }
+function seedFreeAccounts(): void {
+  foreach (freeAccounts() as $mail => $hash) {
+    $k = 'free:' . substr(sha($mail . $hash), 0, 40);
+    if (get('SELECT v FROM kv WHERE k = ?', $k) || !run('INSERT IGNORE INTO kv (k, v) VALUES (?,?)', $k, (string) now())['changes']) continue;
+    run('INSERT IGNORE INTO users (phone, name, created_at) VALUES (?,?,?)', $mail, '', now());
+    run('UPDATE users SET pass_hash = ? WHERE phone = ?', $hash, $mail);
+    run("UPDATE establishments SET sub_status = 'free' WHERE id IN (SELECT est_id FROM members m JOIN users u ON u.id = m.user_id WHERE u.phone = ? AND m.role = 'owner')", $mail);
+    welcome($mail, '');
+  }
+}
+/** Confirmation de création de compte. Un e-mail refusé ne bloque jamais l'inscription. */
+function welcome(string $login, string $name): void {
+  if (!str_contains($login, '@')) return;
+  $url = rtrim((string) config('APP_URL', 'https://app.rushly.ch'), '/');
+  try {
+    sendMail($login, 'Votre compte Rushly est créé', 'Bonjour' . ($name !== '' ? " $name" : '') . ",\n\nVotre compte Rushly est bien créé.\n\nVotre identifiant : $login\nPour vous connecter : $url/connexion\n\n"
+      . "Si vous n'avez pas demandé ce compte, ignorez cet e-mail.\n\nL'équipe Rushly");
+  } catch (Throwable $e) { log_line('error.log', 'confirmation de compte : ' . $e->getMessage()); }
+}
 /** Limites : remplacent les compteurs en mémoire de la version Node */
-function throttleIp(Req $req, int $max = 20): void {
-  $k = 'ip:' . $req->ip; $t = now();
+function throttleIp(Req $req, int $max = 20): void { throttleKey('ip:' . $req->ip, $max); }
+function throttleKey(string $k, int $max): void {
+  $t = now();
   run('DELETE FROM throttle WHERE at < ?', $t - 3600000);
   if ((int) get('SELECT COUNT(*) n FROM throttle WHERE k = ? AND at > ?', $k, $t - 3600000)['n'] >= $max) fail(429, 'Trop de tentatives, réessayez plus tard');
   run('INSERT INTO throttle (k, at) VALUES (?,?)', $k, $t);

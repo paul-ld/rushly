@@ -146,7 +146,11 @@ utilise l'application. La tâche planifiée est le filet de sécurité de la nui
    adresse e-mail et **Recevoir un code par e-mail**.
 2. Le code arrive par e-mail, envoyé par votre hébergement OVH, sans abonnement. Regardez aussi dans les courriers indésirables.
    Il n'est jamais affiché dans l'application ni renvoyé par le serveur.
-3. Tapez le code : l'établissement est créé et vous en êtes le gérant (30 jours d'essai Pro).
+3. Tapez le code : l'établissement est créé et vous en êtes le gérant. Il s'ouvre après le paiement de l'offre (étape 10).
+
+> **Compte offert, sans paiement** : dans `config.php`, `'FREE_ACCOUNTS' => ['adresse e-mail' => 'empreinte du mot de passe']`.
+> Le compte est créé tout seul dans la minute, avec un e-mail de confirmation, et ses établissements ont l'offre Service.
+> Mettez l'empreinte (`password_hash`), jamais le mot de passe. Le mot de passe se change dans **Mon profil**.
 
 > **L'e-mail n'arrive pas ?** Espace client OVH > Hébergements > votre hébergement > **Plus > Scripts e-mails** : l'envoi doit être
 > actif, et les erreurs y sont affichées. L'expéditeur est `noreply@rushly.ch` ; vous pouvez le changer avec `MAIL_FROM` dans `config.php`.
@@ -159,6 +163,15 @@ utilise l'application. La tâche planifiée est le filet de sécurité de la nui
 > Dans Twilio, n'autorisez l'envoi que vers vos pays (**Messaging → Settings → Geo permissions**) : cela évite les abus.
 > **Compte créé avant avec un numéro** : ouvrez `https://app.rushly.ch/connexion?tel=1`. Sans Twilio, le code est écrit dans
 > `rushly-data/logs/sms.log` (ouvrez-le avec FileZilla).
+
+## Étape 10 : paiement (Whop)
+
+1. Sur Whop, créez l'entreprise, les produits **Rushly Essentiel** et **Rushly Service**, et leurs 8 tarifs sans essai gratuit.
+2. **Developer** : une clé API (droits `checkout_configuration:create`, `checkout_configuration:basic:read`, `plan:create`,
+   `access_pass:create`, `access_pass:update`) et un webhook vers `https://app.rushly.ch/api/whop/webhook` avec les événements
+   `membership.activated` et `membership.deactivated`.
+3. Dans `config.php`, remplissez `WHOP_API_KEY`, `WHOP_WEBHOOK_SECRET`, `WHOP_COMPANY_ID`, `WHOP_PROMO_MULTI` et les 8 lignes de
+   `WHOP_PLANS` (modèle dans `src/config.example.php`). `verif.php` doit afficher « configuré, 8 tarifs sur 8, webhook configuré ».
 
 ## Sauvegardes
 

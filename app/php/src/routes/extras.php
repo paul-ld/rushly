@@ -23,7 +23,7 @@ function distance($la1, $lo1, $la2, $lo2): float {
   $o = sin(($la2 - $la1) * $r / 2) ** 2 + cos($la1 * $r) * cos($la2 * $r) * sin(($lo2 - $lo1) * $r / 2) ** 2;
   return 2 * 6371000 * asin(sqrt($o));
 }
-function needPro(Req $req): void { if (effectivePlan($req->est) !== 'pro') fail(402, "Fonction réservée à l'offre Pro"); }
+function needPlan(Req $req): void { if (!effectivePlan($req->est)) fail(402, "L'établissement n'a pas d'abonnement actif"); }
 
 function docStatus(int $userId): array {
   $na = get('SELECT sejour_na FROM doc_flags WHERE user_id = ?', $userId)['sejour_na'] ?? 1;
@@ -77,7 +77,7 @@ function dayStartOf($iso, string $hm = '00:00'): ?int {
   return mktime($h, $mi, $s, (int) $m[2], (int) $m[3], (int) $m[1]) * 1000;
 }
 function validatedRows(Req $req): array {
-  need($req, MANAGERS, pro: true);
+  need($req, MANAGERS);
   $fq = $req->query['from'] ?? null; $tq = $req->query['to'] ?? null;
   $from = dayStartOf(truthy($fq) ? $fq : localDate(now() - 6 * DAY));
   $to = dayStartOf(truthy($tq) ? $tq : localDate(), '23:59:59');
@@ -162,11 +162,10 @@ function routes_extras(App $app): void {
   /* ---------------------------------------------------------------- Pointage */
   $app->get('/api/punch/me', function (Req $req, Res $res) {
     $me = need($req);
-    $res->json(['open' => get("SELECT * FROM punches WHERE member_id = ? AND status = 'open'", $me['id']), 'phone_punch' => settingsOf($req->est)['phone_punch'],
-      'pro' => effectivePlan($req->est) === 'pro']);
+    $res->json(['open' => get("SELECT * FROM punches WHERE member_id = ? AND status = 'open'", $me['id']), 'phone_punch' => settingsOf($req->est)['phone_punch']]);
   });
   $app->post('/api/punch', function (Req $req, Res $res) {
-    needPro($req);
+    needPlan($req);
     $u = $req->body; $est = $req->est; $set = settingsOf($est);
     if ($req->tablet) {
       $m = get('SELECT m.*, u.name FROM members m JOIN users u ON u.id = m.user_id WHERE m.id = ? AND m.est_id = ? AND m.active = 1', idnum($u['member_id'] ?? null), $est['id']);
@@ -174,7 +173,7 @@ function routes_extras(App $app): void {
       verifyPinOrFail($m, $u['pin'] ?? null);
       $src = 'tablette';
     } else {
-      $m = need($req, ['owner', 'manager', 'employee', 'extra'], pro: true);
+      $m = need($req, ['owner', 'manager', 'employee', 'extra']);
       if (!truthy($set['phone_punch'])) fail(403, "Le pointage se fait sur la tablette de l'établissement");
       if ($est['geo_required'] && ($est['lat'] !== null || $est['wifi_ip'])) {
         $wifi = !!$est['wifi_ip'] && $req->ip === $est['wifi_ip'];
@@ -215,7 +214,7 @@ function routes_extras(App $app): void {
   });
 
   $app->get('/api/punches/pending', function (Req $req, Res $res) {
-    need($req, MANAGERS, pro: true);
+    need($req, MANAGERS);
     [$names, $posts] = namesAndPosts($req->est['id']);
     $res->json(array_map(fn($t) => punchOut($t, $names, $posts), all("SELECT * FROM punches WHERE est_id = ? AND status = 'pending' ORDER BY out_at", $req->est['id'])));
   });
@@ -226,15 +225,15 @@ function routes_extras(App $app): void {
     return $p;
   };
   $app->post('/api/punches/:id/validate', function (Req $req, Res $res) use ($validate, $find) {
-    need($req, MANAGERS, pro: true); $validate($req, $find($req)); $res->json(['ok' => true]);
+    need($req, MANAGERS); $validate($req, $find($req)); $res->json(['ok' => true]);
   });
   $app->post('/api/punches/validate-all', function (Req $req, Res $res) use ($validate) {
-    need($req, MANAGERS, pro: true);
+    need($req, MANAGERS);
     foreach (all("SELECT * FROM punches WHERE est_id = ? AND status = 'pending'", $req->est['id']) as $p) $validate($req, $p);
     $res->json(['ok' => true]);
   });
   $app->post('/api/punches/:id/correct', function (Req $req, Res $res) use ($validate, $find) {
-    $me = need($req, MANAGERS, pro: true); $f = $find($req);
+    $me = need($req, MANAGERS); $f = $find($req);
     $reason = slice(trim(s(body($req, 'reason'))), 120);
     if (!$reason) fail(400, 'Motif obligatoire');
     $in = num_or_null(body($req, 'in_at')) ?? $f['in_at'];

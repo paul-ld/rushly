@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS establishments (
   id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255) NOT NULL, address VARCHAR(500) DEFAULT '',
   lat DOUBLE, lng DOUBLE, radius_m INT DEFAULT 150, geo_required TINYINT DEFAULT 0,
   settings MEDIUMTEXT NOT NULL,
-  plan VARCHAR(32) DEFAULT 'pro', sub_status VARCHAR(32) DEFAULT 'trial', trial_ends BIGINT,
+  plan VARCHAR(32) DEFAULT 'pro', sub_status VARCHAR(32) DEFAULT 'unpaid', trial_ends BIGINT,
   stripe_customer VARCHAR(255), stripe_sub VARCHAR(255), created_at BIGINT, wifi_ip VARCHAR(64)
 );
 CREATE TABLE IF NOT EXISTS users (id INT AUTO_INCREMENT PRIMARY KEY, phone VARCHAR(128) NOT NULL UNIQUE, name VARCHAR(255) DEFAULT '', created_at BIGINT);

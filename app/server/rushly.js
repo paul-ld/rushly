@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS establishments (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, address TEXT DEFAULT '',
   lat REAL, lng REAL, radius_m INTEGER DEFAULT 150, geo_required INTEGER DEFAULT 0,
   settings TEXT NOT NULL DEFAULT '{}',
-  plan TEXT DEFAULT 'pro', sub_status TEXT DEFAULT 'trial', trial_ends INTEGER,
+  plan TEXT DEFAULT 'pro', sub_status TEXT DEFAULT 'unpaid', trial_ends INTEGER,
   stripe_customer TEXT, stripe_sub TEXT, created_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, phone TEXT UNIQUE NOT NULL, name TEXT DEFAULT '', created_at INTEGER);
@@ -90,6 +90,8 @@ for (const sql of [
   "ALTER TABLE establishments ADD COLUMN wifi_ip TEXT",
   "ALTER TABLE dispo_responses ADD COLUMN extended_until INTEGER",
   "ALTER TABLE establishments ADD COLUMN wanted_period TEXT DEFAULT 'month'",
+  "ALTER TABLE establishments ADD COLUMN country TEXT DEFAULT 'CH'",
+  "ALTER TABLE users ADD COLUMN pass_hash TEXT",
 ])
   try {
     kt.exec(sql);
@@ -510,7 +512,7 @@ function needShift(req, member) {
   io(req, member) || w(403, "Cet écran s'ouvre 1 h avant votre service");
 }
 function YE(t, e, n) {
-  if (t.method !== "GET" && t.path !== "/stripe/webhook" && t.get("X-Rush") !== "1")
+  if (t.method !== "GET" && t.path !== "/whop/webhook" && t.get("X-Rush") !== "1")
     return e.status(403).json({
       error: "Requ\xEAte refus\xE9e",
     });
@@ -555,8 +557,8 @@ function Rt(t) {
       ? t.trial_ends > Date.now()
         ? "pro"
         : null
-      : ["active", "trialing", "past_due"].includes(t.sub_status)
-        ? t.plan
+      : ["active", "trialing", "past_due", "free"].includes(t.sub_status)
+        ? t.sub_status === "free" ? "pro" : t.plan
         : null
     : null;
 }
@@ -567,8 +569,8 @@ function F(t, e = [], { pro: n = !1, billing: i = !1 } = {}) {
     !i)
   ) {
     let s = Rt(t.est);
-    (s || w(402, "L'abonnement de l'\xE9tablissement a expir\xE9"),
-      n && s !== "pro" && w(402, "Fonction r\xE9serv\xE9e \xE0 l'offre Pro"));
+    (s || w(402, "L'\xE9tablissement n'a pas d'abonnement actif"),
+      n && s !== "pro" && w(402, "Fonction r\xE9serv\xE9e \xE0 l'offre Service"));
   }
   return t.member;
 }
@@ -702,8 +704,19 @@ function Ec(t) {
     C("INSERT INTO equipment (est_id, name, min, max) VALUES (?,?,?,?)", t, "Chambre froide positive", 0, 4),
     C("INSERT INTO equipment (est_id, name, min, max) VALUES (?,?,?,?)", t, "Cong\xE9lateur", -25, -18));
 }
+// Offre Essentiel : 15 salariés au plus (managers, employés, RH), sans extras
+function checkSeat(estId, role, exceptMember = 0) {
+  if (Rt(O("SELECT * FROM establishments WHERE id = ?", estId)) !== "essentiel") return;
+  role === "extra" && w(402, "Les extras font partie de l'offre Service");
+  if (role === "owner") return;
+  O("SELECT COUNT(*) n FROM members WHERE est_id = ? AND active = 1 AND role IN ('manager','employee','hr') AND id <> ?", estId, exceptMember).n >= 15 &&
+    w(402, "L'offre Essentiel est limitée à 15 salariés");
+}
+// Confirmation de création de compte
+const welcome = (login) => login.includes("@") && sendTo(login, "Votre compte Rushly est créé", "Votre compte Rushly est bien créé.");
 function joinWith(invite, userId) {
-  const m = O("SELECT id FROM members WHERE est_id = ? AND user_id = ?", invite.est_id, userId);
+  const m = O("SELECT id, role, active FROM members WHERE est_id = ? AND user_id = ?", invite.est_id, userId);
+  m?.active || checkSeat(invite.est_id, m?.role || invite.role, m?.id);
   m
     ? C("UPDATE members SET active = 1 WHERE id = ?", m.id)
     : C("INSERT INTO members (est_id, user_id, role, post, created_at) VALUES (?,?,?,?,?)", invite.est_id, userId, invite.role, invite.post || "", Date.now());
@@ -725,6 +738,8 @@ function fc(t) {
             id: n.user.id,
             name: n.user.name,
             phone: n.user.phone,
+            has_password: !!n.user.pass_hash,
+            free: !1,
           }
         : null,
       tablet: !!n.tablet,
@@ -743,6 +758,7 @@ function fc(t) {
             name: s.name,
             address: s.address,
             plan: Rt(s),
+            country: s.country,
             wanted_plan: s.plan,
             wanted_period: s.wanted_period,
             sub_status: s.sub_status,
@@ -758,7 +774,7 @@ function fc(t) {
       memberships: r,
       unread: o ? O("SELECT COUNT(*) n FROM notifications WHERE member_id = ? AND read = 0", o.id).n : 0,
       vapid: er,
-      stripe: !!process.env.STRIPE_SECRET_KEY,
+      billing: !1,
       contact: process.env.CONTACT_EMAIL || null,
     });
   }),
@@ -785,6 +801,25 @@ function fc(t) {
             : {}),
         }));
     }),
+    // Connexion par mot de passe, facultative
+    t.post("/api/auth/password", (n, i) => {
+      VE(n);
+      let s = loginId(n.body),
+        r = O("SELECT * FROM users WHERE phone = ?", s),
+        [o, c] = (r?.pass_hash || "").split(":");
+      VE({ ip: "pw:" + s }, 10);
+      (c && De.timingSafeEqual(Buffer.from(c, "hex"), De.scryptSync(String(n.body.password || ""), o, 32))) || w(400, "Identifiant ou mot de passe incorrect");
+      let l = O("SELECT est_id FROM members WHERE user_id = ? AND active = 1 ORDER BY id LIMIT 1", r.id)?.est_id || null;
+      (Bn(n, i), _r(i, { userId: r.id, estId: l }), i.json({ ok: !0, needsSetup: !l, needsName: !r.name }));
+    }),
+    t.post("/api/me/password", (n, i) => {
+      (!n.user || n.tablet) && w(401, "Connexion requise");
+      let s = String(n.body.password ?? ""),
+        r = De.randomBytes(8).toString("hex");
+      (s.length < 8 || s.length > 72) && w(400, "Le mot de passe doit faire au moins 8 caractères");
+      C("UPDATE users SET pass_hash = ? WHERE id = ?", r + ":" + De.scryptSync(s, r, 32).toString("hex"), n.user.id);
+      i.json({ ok: !0 });
+    }),
     t.post("/api/auth/verify", (n, i) => {
       let s = loginId(n.body),
         r = O("SELECT * FROM sms_codes WHERE phone = ?", s);
@@ -805,7 +840,8 @@ function fc(t) {
               .slice(0, 60),
             Date.now(),
           ),
-          (o = O("SELECT * FROM users WHERE phone = ?", s)));
+          (o = O("SELECT * FROM users WHERE phone = ?", s)),
+          welcome(s));
       let c = null,
         l = n.body.invite && O("SELECT * FROM invites WHERE token = ?", n.body.invite);
       if (l) {
@@ -853,15 +889,16 @@ function fc(t) {
       let o = si(() => {
         C("UPDATE users SET name = ? WHERE id = ?", r.slice(0, 60), n.user.id);
         let c = C(
-            "INSERT INTO establishments (name, address, settings, plan, sub_status, trial_ends, created_at, wanted_period) VALUES (?,?,?,?,?,?,?,?)",
+            "INSERT INTO establishments (name, address, settings, plan, sub_status, trial_ends, created_at, wanted_period, country) VALUES (?,?,?,?,?,?,?,?,?)",
             s.slice(0, 80),
             String(n.body.address || "").slice(0, 200),
             JSON.stringify(qi),
-            n.body.plan === "essentiel" ? "essentiel" : "pro", // l'offre choisie ; l'essai donne toujours accès au Pro
-            "trial",
-            Date.now() + 30 * dc,
+            n.body.plan === "essentiel" ? "essentiel" : "pro", // l'offre choisie, active après le paiement
+            "unpaid",
+            null,
             Date.now(),
             n.body.period === "year" ? "year" : "month",
+            n.body.country === "FR" ? "FR" : "CH",
           ),
           l = Number(c.lastInsertRowid);
         return (
@@ -934,7 +971,8 @@ function fc(t) {
       (["owner", "manager", "employee", "extra", "hr"].includes(r) || w(400, "R\xF4le inconnu"),
         ["owner", "manager", "hr"].includes(r) &&
           s.role !== "owner" &&
-          w(403, "Seul le g\xE9rant peut inviter ce r\xF4le"));
+          w(403, "Seul le g\xE9rant peut inviter ce r\xF4le"),
+        checkSeat(n.est.id, r));
       let o = Cn(12);
       C(
         "INSERT INTO invites (token, est_id, role, post, invited_by, created_at) VALUES (?,?,?,?,?,?)",
@@ -984,11 +1022,13 @@ function fc(t) {
           O("SELECT COUNT(*) n FROM members WHERE est_id = ? AND role = 'owner' AND active = 1", n.est.id).n <
             2 &&
           w(400, "Il faut garder au moins un g\xE9rant"),
+        r.active && checkSeat(n.est.id, o.role, r.id),
         C("UPDATE members SET role = ? WHERE id = ?", o.role, r.id)),
         o.post !== void 0 && C("UPDATE members SET post = ? WHERE id = ?", String(o.post), r.id),
         o.pin && C("UPDATE members SET pin_hash = ? WHERE id = ?", nr(o.pin), r.id),
         o.active !== void 0 &&
           (r.role === "owner" && !o.active && w(400, "Impossible de retirer un g\xE9rant"),
+          o.active && !r.active && checkSeat(n.est.id, o.role ?? r.role, r.id),
           C("UPDATE members SET active = ? WHERE id = ?", o.active ? 1 : 0, r.id)),
         o.favorite !== void 0 && C("UPDATE members SET favorite = ? WHERE id = ?", o.favorite ? 1 : 0, r.id),
         o.weekly_hours !== void 0 &&
@@ -1172,110 +1212,17 @@ function fc(t) {
         i.set("Content-Disposition", `${n.query.dl ? "attachment" : "inline"}; filename="${s.name}"`),
         i.send(s.data));
     }));
-  let e = async (n, i) => {
-    let s = await fetch(`https://api.stripe.com/v1/${n}`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`,
-        },
-        body: i,
-      }),
-      r = await s.json();
-    return (s.ok || (console.error("Stripe", r), w(502, "Stripe a refus\xE9 la demande")), r);
-  };
-  (t.post("/api/billing/checkout", async (n, i) => {
-    (F(n, ["owner"], {
-      billing: !0,
-    }),
-      process.env.STRIPE_SECRET_KEY || w(503, "Paiement pas encore configur\xE9 (cl\xE9 Stripe manquante)"));
-    let s = n.body.plan === "essentiel" ? "essentiel" : "pro",
-      r = n.body.period === "year",
-      o = process.env[`STRIPE_PRICE_${s.toUpperCase()}${r ? "_YEAR" : ""}`];
-    o ||
-      w(
-        503,
-        r ? "Tarif annuel pas encore configur\xE9 dans Stripe" : "Tarif pas encore configur\xE9 dans Stripe",
-      );
-    let c = n.est,
-      l = new URLSearchParams({
-        mode: "subscription",
-        "line_items[0][price]": o,
-        "line_items[0][quantity]": "1",
-        success_url: `${hr(n)}/#/abonnement?ok=1`,
-        cancel_url: `${hr(n)}/#/abonnement`,
-        client_reference_id: String(c.id),
-        "metadata[est_id]": String(c.id),
-        "metadata[plan]": s,
-        "subscription_data[metadata][est_id]": String(c.id),
-        "subscription_data[metadata][plan]": s,
-      });
-    (c.sub_status === "trial" &&
-      c.trial_ends - Date.now() > 2 * dc &&
-      l.set("subscription_data[trial_end]", String(Math.floor(c.trial_ends / 1e3))),
-      c.stripe_customer && l.set("customer", c.stripe_customer));
-    let p = await e("checkout/sessions", l);
-    i.json({
-      url: p.url,
-    });
+  // Le paiement (Whop) n'existe que dans la version PHP, celle qui est en ligne.
+  (t.post("/api/billing/checkout", (n, i) => {
+    let s = F(n, ["owner"], { billing: !0 }) && n.est;
+    ["active", "free"].includes(s.sub_status) && w(400, "Votre abonnement est d\xE9j\xE0 actif");
+    w(503, "Le paiement en ligne sera bient\xF4t disponible");
   }),
-    t.post("/api/billing/portal", async (n, i) => {
-      (F(n, ["owner"], {
-        billing: !0,
-      }),
-        n.est.stripe_customer || w(400, "Aucun abonnement Stripe"));
-      let s = await e(
-        "billing_portal/sessions",
-        new URLSearchParams({
-          customer: n.est.stripe_customer,
-          return_url: `${hr(n)}/#/abonnement`,
-        }),
-      );
-      i.json({
-        url: s.url,
-      });
+    t.post("/api/billing/portal", (n, i) => {
+      F(n, ["owner"], { billing: !0 });
+      w(400, "G\xE9rez votre abonnement depuis l'e-mail de confirmation envoy\xE9 par Whop");
     }),
-    t.post("/api/stripe/webhook", (n, i) => {
-      let s = process.env.STRIPE_WEBHOOK_SECRET,
-        r = Object.fromEntries(
-          String(n.get("Stripe-Signature") || "")
-            .split(",")
-            .map((u) => u.split("=")),
-        ),
-        o = n.body,
-        c = s && De.createHmac("sha256", s).update(`${r.t}.${o}`).digest("hex");
-      if (
-        !c ||
-        !r.v1 ||
-        r.v1.length !== c.length ||
-        !De.timingSafeEqual(Buffer.from(r.v1), Buffer.from(c)) ||
-        Math.abs(Date.now() / 1e3 - Number(r.t)) > 300
-      )
-        return i.status(400).send("bad signature");
-      let l = JSON.parse(o.toString()),
-        p = l.data.object;
-      if (l.type === "checkout.session.completed")
-        C(
-          "UPDATE establishments SET stripe_customer = ?, stripe_sub = ?, plan = ?, sub_status = 'active' WHERE id = ?",
-          p.customer,
-          p.subscription,
-          p.metadata?.plan || "pro",
-          Number(p.client_reference_id),
-        );
-      else if (l.type.startsWith("customer.subscription.")) {
-        let u = l.type === "customer.subscription.deleted" ? "canceled" : p.status;
-        C(
-          "UPDATE establishments SET sub_status = ?, plan = COALESCE(?, plan), stripe_sub = ? WHERE id = ? OR stripe_sub = ?",
-          u,
-          p.metadata?.plan || null,
-          p.id,
-          Number(p.metadata?.est_id) || -1,
-          p.id,
-        );
-      }
-      i.json({
-        received: !0,
-      });
-    }));
+    t.post("/api/whop/webhook", (n, i) => i.status(400).send("bad signature")));
 }
 var pc, dc, hr, uc, eo, to;
 // ---- Tr
@@ -2084,7 +2031,7 @@ function fn(t) {
   };
 }
 function cf(t) {
-  Rt(t.est) !== "pro" && w(402, "Fonction r\xE9serv\xE9e \xE0 l'offre Pro");
+  Rt(t.est) || w(402, "L'\xE9tablissement n'a pas d'abonnement actif");
 }
 function df(t, e, n, i) {
   let r = Math.PI / 180,
@@ -2313,7 +2260,6 @@ function Cc(t) {
       p.json({
         open: O("SELECT * FROM punches WHERE member_id = ? AND status = 'open'", u.id) || null,
         phone_punch: Ne(l.est).phone_punch,
-        pro: Rt(l.est) === "pro",
       });
     }),
     t.post("/api/punch", (l, p) => {
@@ -2334,9 +2280,7 @@ function Cc(t) {
           (b = "tablette"));
       else {
         if (
-          ((h = F(l, ["owner", "manager", "employee", "extra"], {
-            pro: !0,
-          })),
+          ((h = F(l, ["owner", "manager", "employee", "extra"])),
           T.phone_punch || w(403, "Le pointage se fait sur la tablette de l'\xE9tablissement"),
           f.geo_required && (f.lat != null || f.wifi_ip))
         ) {
@@ -2436,9 +2380,7 @@ function Cc(t) {
     };
   };
   t.get("/api/punches/pending", (l, p) => {
-    F(l, V, {
-      pro: !0,
-    });
+    F(l, V);
     let { names: u, posts: f } = e(l.est.id);
     p.json(
       M("SELECT * FROM punches WHERE est_id = ? AND status = 'pending' ORDER BY out_at", l.est.id).map((T) =>
@@ -2462,27 +2404,21 @@ function Cc(t) {
       return (p || w(404, "Pointage introuvable"), p);
     };
   (t.post("/api/punches/:id/validate", (l, p) => {
-    (F(l, V, {
-      pro: !0,
-    }),
+    (F(l, V),
       n(l, i(l)),
       p.json({
         ok: !0,
       }));
   }),
     t.post("/api/punches/validate-all", (l, p) => {
-      F(l, V, {
-        pro: !0,
-      });
+      F(l, V);
       for (let u of M("SELECT * FROM punches WHERE est_id = ? AND status = 'pending'", l.est.id)) n(l, u);
       p.json({
         ok: !0,
       });
     }),
     t.post("/api/punches/:id/correct", (l, p) => {
-      let u = F(l, V, {
-          pro: !0,
-        }),
+      let u = F(l, V),
         f = i(l),
         T = String(l.body.reason || "")
           .trim()
@@ -2516,9 +2452,7 @@ function Cc(t) {
         }));
     }));
   let s = (l) => {
-    F(l, V, {
-      pro: !0,
-    });
+    F(l, V);
     let p = new Date((l.query.from || fe(Date.now() - 6 * Ht)) + "T00:00").getTime(),
       u = new Date((l.query.to || fe()) + "T23:59:59").getTime(),
       { names: f, posts: T } = e(l.est.id);

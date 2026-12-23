@@ -19,13 +19,13 @@ export function seedDemo() {
     (rt = 36e5),
     (_e = Number(
       ue(
-        "INSERT INTO establishments (name, address, settings, plan, sub_status, trial_ends, created_at) VALUES (?,?,?,?,?,?,?)",
+        "INSERT INTO establishments (name, address, settings, plan, sub_status, country, created_at) VALUES (?,?,?,?,?,?,?)",
         "Le Comptoir",
         "12 rue de la Paix, Lyon",
         JSON.stringify(JE),
         "pro",
-        "trial",
-        J + 30 * ft,
+        "active",
+        "FR",
         J,
       ).lastInsertRowid,
     )));

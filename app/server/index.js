@@ -23,8 +23,8 @@ app.use((req, res, next) => {
   });
   next();
 });
-// Stripe signe le corps brut : il reste du texte pour cette route.
-app.use("/api/stripe/webhook", express.text({ type: "*/*", limit: "1mb" }));
+// Whop signe le corps brut : il reste du texte pour cette route.
+app.use("/api/whop/webhook", express.text({ type: "*/*", limit: "1mb" }));
 app.use(express.json({ limit: "16mb" }));
 app.use(["/api", "/print"], authMiddleware);
 

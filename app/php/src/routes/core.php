@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 /** Number(x) pour un identifiant : -1 si ce n'est pas un nombre entier (ne trouve rien) */
 function joinWith(array $inv, int $userId): void {
-  $m = get('SELECT id FROM members WHERE est_id = ? AND user_id = ?', $inv['est_id'], $userId);
+  $m = get('SELECT id, role, active FROM members WHERE est_id = ? AND user_id = ?', $inv['est_id'], $userId);
+  if (!$m || !$m['active']) checkSeat($inv['est_id'], $m['role'] ?? $inv['role'], $m['id'] ?? 0);
   if ($m) run('UPDATE members SET active = 1 WHERE id = ?', $m['id']);
   else run('INSERT INTO members (est_id, user_id, role, post, created_at) VALUES (?,?,?,?,?)', $inv['est_id'], $userId, $inv['role'], $inv['post'] ?: '', now());
 }
@@ -32,10 +33,11 @@ function routes_core(App $app): void {
     $s = $req->est; $o = $req->member;
     $memberships = $req->user ? all('SELECT m.est_id, m.role, e.name FROM members m JOIN establishments e ON e.id = m.est_id WHERE m.user_id = ? AND m.active = 1 ORDER BY m.id', $req->user['id']) : [];
     $res->json([
-      'user' => $req->user ? ['id' => $req->user['id'], 'name' => $req->user['name'], 'phone' => $req->user['phone']] : null,
+      'user' => $req->user ? ['id' => $req->user['id'], 'name' => $req->user['name'], 'phone' => $req->user['phone'],
+        'has_password' => !!$req->user['pass_hash'], 'free' => isFree($req->user['phone'])] : null,
       'tablet' => $req->tablet,
       'member' => $o ? ['id' => $o['id'], 'role' => $o['role'], 'post' => $o['post'], 'name' => $o['name'], 'has_pin' => !!$o['pin_hash']] : null,
-      'est' => $s ? ['id' => $s['id'], 'name' => $s['name'], 'address' => $s['address'], 'plan' => effectivePlan($s), 'wanted_plan' => $s['plan'], 'wanted_period' => $s['wanted_period'], 'sub_status' => $s['sub_status'],
+      'est' => $s ? ['id' => $s['id'], 'name' => $s['name'], 'address' => $s['address'], 'plan' => effectivePlan($s), 'country' => $s['country'], 'wanted_plan' => $s['plan'], 'wanted_period' => $s['wanted_period'], 'sub_status' => $s['sub_status'],
         'trial_ends' => $s['trial_ends'], 'settings' => settingsOf($s), 'geo_required' => $s['geo_required'], 'has_geo' => $s['lat'] !== null] : null,
       'service' => $s ? serviceFor($req) : null,
       'shift' => $req->shift,
@@ -43,7 +45,7 @@ function routes_core(App $app): void {
       'memberships' => $memberships,
       'unread' => $o ? get('SELECT COUNT(*) n FROM notifications WHERE member_id = ? AND `read` = 0', $o['id'])['n'] : 0,
       'vapid' => VAPID_PUBLIC(),
-      'stripe' => !!config('STRIPE_SECRET_KEY'),
+      'billing' => !!config('WHOP_API_KEY'),
       'contact' => config('CONTACT_EMAIL'),
     ]);
   });
@@ -57,6 +59,26 @@ function routes_core(App $app): void {
     run('REPLACE INTO sms_codes (phone, code_hash, expires, attempts, sent_at) VALUES (?,?,?,0,?)', $phone, sha($phone . $code), now() + 10 * 60000, now());
     sendTo($phone, "$code est votre code Rushly", "Rushly : votre code de connexion est $code");
     $res->json(['ok' => true]); // le code n'est jamais renvoyé : sans Twilio il est dans logs/sms.log
+  });
+
+  // Connexion par mot de passe, facultative : 10 essais par heure et par compte
+  $app->post('/api/auth/password', function (Req $req, Res $res) {
+    throttleIp($req);
+    $id = loginId($req);
+    throttleKey('pw:' . substr(sha($id), 0, 40), 10);
+    seedFreeAccounts();
+    $u = get('SELECT * FROM users WHERE phone = ?', $id);
+    if (!password_verify(s(body($req, 'password')), $u['pass_hash'] ?? '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG') || !$u || !$u['pass_hash']) fail(400, 'Identifiant ou mot de passe incorrect');
+    $est = get('SELECT est_id FROM members WHERE user_id = ? AND active = 1 ORDER BY id LIMIT 1', $u['id'])['est_id'] ?? null;
+    endSession($req, $res);
+    startSession($res, $u['id'], $est);
+    $res->json(['ok' => true, 'needsSetup' => !$est, 'needsName' => !$u['name']]);
+  });
+  $app->post('/api/me/password', function (Req $req, Res $res) {
+    if (!$req->user || $req->tablet) fail(401, 'Connexion requise');
+    $p = checkPassword(body($req, 'password'));
+    run('UPDATE users SET pass_hash = ? WHERE id = ?', password_hash($p, PASSWORD_BCRYPT), $req->user['id']);
+    $res->json(['ok' => true]);
   });
 
   $app->post('/api/auth/verify', function (Req $req, Res $res) {
@@ -74,6 +96,7 @@ function routes_core(App $app): void {
     } else {
       run('INSERT INTO users (phone, name, created_at) VALUES (?,?,?)', $phone, slice(trim(s(body($req, 'name'))), 60), now());
       $u = get('SELECT * FROM users WHERE phone = ?', $phone);
+      $new = true;
     }
     $est = null;
     $inv = truthy(body($req, 'invite')) ? get('SELECT * FROM invites WHERE token = ?', s(body($req, 'invite'))) : null;
@@ -83,6 +106,7 @@ function routes_core(App $app): void {
     } else $est = get('SELECT est_id FROM members WHERE user_id = ? AND active = 1 ORDER BY id LIMIT 1', $u['id'])['est_id'] ?? null;
     endSession($req, $res);
     startSession($res, $u['id'], $est);
+    if (!empty($new)) welcome($phone, $u['name']);
     $res->json(['ok' => true, 'needsSetup' => !$est, 'needsName' => !get('SELECT name FROM users WHERE id = ?', $u['id'])['name']]);
   });
 
@@ -107,10 +131,10 @@ function routes_core(App $app): void {
     if (!$estName || !$name) fail(400, "Nom et nom de l'établissement obligatoires");
     $id = tx(function () use ($req, $estName, $name) {
       run('UPDATE users SET name = ? WHERE id = ?', slice($name, 60), $req->user['id']);
-      $id = run('INSERT INTO establishments (name, address, settings, plan, sub_status, trial_ends, created_at, wanted_period) VALUES (?,?,?,?,?,?,?,?)',
+      $id = run('INSERT INTO establishments (name, address, settings, plan, sub_status, trial_ends, created_at, wanted_period, country) VALUES (?,?,?,?,?,?,?,?,?)',
         slice($estName, 80), slice(s(body($req, 'address')), 200), json_out(DEFAULT_SETTINGS()),
-        body($req, 'plan') === 'essentiel' ? 'essentiel' : 'pro', // l'offre choisie ; l'essai donne toujours accès au Pro
-        'trial', now() + 30 * DAY, now(), body($req, 'period') === 'year' ? 'year' : 'month')['lastInsertRowid'];
+        body($req, 'plan') === 'essentiel' ? 'essentiel' : 'pro', // l'offre choisie, active après le paiement
+        isFree($req->user['phone']) ? 'free' : 'unpaid', null, now(), body($req, 'period') === 'year' ? 'year' : 'month', body($req, 'country') === 'FR' ? 'FR' : 'CH')['lastInsertRowid'];
       run('INSERT INTO members (est_id, user_id, role, post, created_at) VALUES (?,?,?,?,?)', $id, $req->user['id'], 'owner', '', now());
       starterKit($id);
       return $id;
@@ -154,6 +178,7 @@ function routes_core(App $app): void {
     $role = truthy(body($req, 'role')) ? body($req, 'role') : 'employee';
     if (!in_array($role, ['owner', 'manager', 'employee', 'extra', 'hr'], true)) fail(400, 'Rôle inconnu');
     if (in_array($role, ['owner', 'manager', 'hr'], true) && $me['role'] !== 'owner') fail(403, 'Seul le gérant peut inviter ce rôle');
+    checkSeat($req->est['id'], $role);
     $t = token(12);
     run('INSERT INTO invites (token, est_id, role, post, invited_by, created_at) VALUES (?,?,?,?,?,?)', $t, $req->est['id'], $role, s(body($req, 'post')), $me['id'], now());
     $link = appUrl($req) . "/#/rejoindre/$t";
@@ -179,12 +204,14 @@ function routes_core(App $app): void {
       if (!in_array($o['role'], ['owner', 'manager', 'employee', 'extra', 'hr'], true)) fail(400, 'Rôle inconnu');
       if ($r['role'] === 'owner' && get("SELECT COUNT(*) n FROM members WHERE est_id = ? AND role = 'owner' AND active = 1", $req->est['id'])['n'] < 2)
         fail(400, 'Il faut garder au moins un gérant');
+      if ($r['active']) checkSeat($req->est['id'], $o['role'], $r['id']);
       run('UPDATE members SET role = ? WHERE id = ?', $o['role'], $r['id']);
     }
     if (array_key_exists('post', $o)) run('UPDATE members SET post = ? WHERE id = ?', $o['post'] === null ? 'null' : (string) (is_bool($o['post']) ? ($o['post'] ? 'true' : 'false') : $o['post']), $r['id']);
     if (truthy($o['pin'] ?? null)) run('UPDATE members SET pin_hash = ? WHERE id = ?', hashPin($o['pin']), $r['id']);
     if (array_key_exists('active', $o)) {
       if ($r['role'] === 'owner' && !truthy($o['active'])) fail(400, "Impossible de retirer un gérant");
+      if (truthy($o['active']) && !$r['active']) checkSeat($req->est['id'], $o['role'] ?? $r['role'], $r['id']);
       run('UPDATE members SET active = ? WHERE id = ?', truthy($o['active']) ? 1 : 0, $r['id']);
     }
     if (array_key_exists('favorite', $o)) run('UPDATE members SET favorite = ? WHERE id = ?', truthy($o['favorite']) ? 1 : 0, $r['id']);
@@ -294,56 +321,50 @@ function routes_core(App $app): void {
       ->set('Content-Disposition', (truthy($req->query['dl'] ?? null) ? 'attachment' : 'inline') . "; filename=\"{$f['name']}\"")->send($f['data']);
   });
 
-  // Abonnement (Stripe)
-  $stripe = function (string $path, array $params): array {
-    $ch = curl_init("https://api.stripe.com/v1/$path");
-    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20,
-      CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . config('STRIPE_SECRET_KEY')], CURLOPT_POSTFIELDS => http_build_query($params)]);
-    $out = curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    $r = json_decode((string) $out, true) ?: [];
-    if ($code < 200 || $code >= 300) { log_line('error.log', "Stripe $code $out"); fail(502, 'Stripe a refusé la demande'); }
-    return $r;
-  };
-  $app->post('/api/billing/checkout', function (Req $req, Res $res) use ($stripe) {
+  // Abonnement (Whop) : page de paiement Whop, puis activation par webhook signé
+  $app->post('/api/billing/checkout', function (Req $req, Res $res) {
     need($req, ['owner'], billing: true);
-    if (!config('STRIPE_SECRET_KEY')) fail(503, 'Paiement pas encore configuré (clé Stripe manquante)');
+    $c = $req->est;
+    if (in_array($c['sub_status'], ['active', 'free'], true)) fail(400, 'Votre abonnement est déjà actif');
     $plan = body($req, 'plan') === 'essentiel' ? 'essentiel' : 'pro';
-    $year = body($req, 'period') === 'year';
-    $price = config('STRIPE_PRICE_' . strtoupper($plan) . ($year ? '_YEAR' : ''));
-    if (!$price) fail(503, $year ? 'Tarif annuel pas encore configuré dans Stripe' : 'Tarif pas encore configuré dans Stripe');
-    $c = $req->est; $url = appUrl($req);
-    $p = ['mode' => 'subscription', 'line_items[0][price]' => $price, 'line_items[0][quantity]' => '1', 'success_url' => "$url/#/abonnement?ok=1",
-      'cancel_url' => "$url/#/abonnement", 'client_reference_id' => (string) $c['id'], 'metadata[est_id]' => (string) $c['id'], 'metadata[plan]' => $plan,
-      'subscription_data[metadata][est_id]' => (string) $c['id'], 'subscription_data[metadata][plan]' => $plan];
-    if ($c['sub_status'] === 'trial' && $c['trial_ends'] - now() > 2 * DAY) $p['subscription_data[trial_end]'] = (string) intdiv($c['trial_ends'], 1000);
-    if ($c['stripe_customer']) $p['customer'] = $c['stripe_customer'];
-    $res->json(['url' => $stripe('checkout/sessions', $p)['url'] ?? null]);
+    $period = body($req, 'period') === 'year' ? 'year' : 'month';
+    $country = body($req, 'country') === 'FR' ? 'FR' : 'CH';
+    $variant = (config('WHOP_PLANS', []) ?: [])[$country . '_' . ($plan === 'pro' ? 'SERVICE' : 'ESSENTIEL') . ($period === 'year' ? '_AN' : '_MOIS')] ?? '';
+    if (!config('WHOP_API_KEY') || !$variant) fail(503, 'Le paiement en ligne sera bientôt disponible');
+    run('UPDATE establishments SET plan = ?, wanted_period = ?, country = ? WHERE id = ?', $plan, $period, $country, $c['id']);
+    $ch = curl_init(rtrim((string) config('WHOP_API', 'https://api.whop.com/api/v1'), '/') . '/checkout_configurations');
+    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20,
+      CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . config('WHOP_API_KEY'), 'Content-Type: application/json', 'Api-Version-Date: 2026-11-13-1'],
+      CURLOPT_POSTFIELDS => json_encode(array_filter(['account_id' => config('WHOP_COMPANY_ID'), 'variant_id' => $variant, 'redirect_url' => appUrl($req) . '/?paye=1',
+        'metadata' => ['est_id' => (string) $c['id'], 'plan' => $plan, 'period' => $period]]))]);
+    $out = (string) curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $url = json_decode($out, true)['purchase_url'] ?? '';
+    if ($code < 200 || $code >= 300 || !str_starts_with((string) $url, 'https://')) { log_line('error.log', "Whop $code " . substr($out, 0, 500)); fail(502, 'Le paiement est indisponible, réessayez plus tard'); }
+    // -20 % à partir du 2e établissement déjà payé par le même gérant
+    $other = get("SELECT 1 x FROM members m JOIN establishments e ON e.id = m.est_id WHERE m.user_id = ? AND m.role = 'owner' AND m.active = 1 AND e.id <> ? AND e.sub_status = 'active' LIMIT 1", $req->user['id'], $c['id']);
+    if ($other && ($promo = config('WHOP_PROMO_MULTI'))) $url .= (str_contains($url, '?') ? '&' : '?') . 'promoCode=' . rawurlencode($promo);
+    $res->json(['url' => $url]);
   });
-  $app->post('/api/billing/portal', function (Req $req, Res $res) use ($stripe) {
+  $app->post('/api/billing/portal', function (Req $req, Res $res) {
     need($req, ['owner'], billing: true);
-    if (!$req->est['stripe_customer']) fail(400, 'Aucun abonnement Stripe');
-    $res->json(['url' => $stripe('billing_portal/sessions', ['customer' => $req->est['stripe_customer'], 'return_url' => appUrl($req) . '/#/abonnement'])['url'] ?? null]);
+    if (!$req->est['whop_url']) fail(400, "Gérez votre abonnement depuis l'e-mail de confirmation envoyé par Whop");
+    $res->json(['url' => $req->est['whop_url']]);
   });
-  $app->post('/api/stripe/webhook', function (Req $req, Res $res) {
-    $secret = config('STRIPE_WEBHOOK_SECRET');
-    $sig = [];
-    foreach (explode(',', $req->get('Stripe-Signature') ?? '') as $part) { $kv = explode('=', $part, 2); $sig[$kv[0]] = $kv[1] ?? null; }
-    $body = $req->rawBody;
-    $calc = $secret ? hash_hmac('sha256', ($sig['t'] ?? '') . '.' . $body, $secret) : null;
-    if (!$calc || empty($sig['v1']) || !hash_equals($calc, (string) $sig['v1']) || abs(now() / 1000 - (float) ($sig['t'] ?? 0)) > 300) {
-      $res->status(400)->send('bad signature');
-      return;
-    }
-    $e = json_decode($body, true); $o = $e['data']['object'] ?? [];
-    if ($e['type'] === 'checkout.session.completed')
-      run("UPDATE establishments SET stripe_customer = ?, stripe_sub = ?, plan = ?, sub_status = 'active' WHERE id = ?",
-        $o['customer'] ?? null, $o['subscription'] ?? null, ($o['metadata']['plan'] ?? null) ?: 'pro', idnum($o['client_reference_id'] ?? null));
-    elseif (str_starts_with($e['type'], 'customer.subscription.')) {
-      $st = $e['type'] === 'customer.subscription.deleted' ? 'canceled' : $o['status'];
-      $estId = idnum($o['metadata']['est_id'] ?? null);
-      run('UPDATE establishments SET sub_status = ?, plan = COALESCE(?, plan), stripe_sub = ? WHERE id = ? OR stripe_sub = ?',
-        $st, ($o['metadata']['plan'] ?? null) ?: null, $o['id'], $estId > 0 ? $estId : -1, $o['id']);
-    }
+  // Signature « Standard Webhooks » : HMAC-SHA256 de « id.horodatage.corps » ; la clé est le secret ws_… tel quel
+  $app->post('/api/whop/webhook', function (Req $req, Res $res) {
+    $secret = (string) config('WHOP_WEBHOOK_SECRET', '');
+    $id = (string) $req->get('webhook-id'); $ts = (string) $req->get('webhook-timestamp'); $body = $req->rawBody;
+    $calc = 'v1,' . base64_encode(hash_hmac('sha256', "$id.$ts.$body", $secret, true));
+    $ok = false;
+    foreach (explode(' ', (string) $req->get('webhook-signature')) as $sig) $ok = hash_equals($calc, $sig) || $ok;
+    if ($secret === '' || $id === '' || !$ok || abs(now() / 1000 - (float) $ts) > 300) { $res->status(400)->send('bad signature'); return; }
+    $e = json_decode($body, true) ?: []; $d = $e['data'] ?? []; $m = $d['metadata'] ?? []; $type = $e['type'] ?? '';
+    if ($type === 'membership.activated' && isset($m['est_id'])) {
+      $manage = (string) ($d['manage_url'] ?? '');
+      run("UPDATE establishments SET whop_membership = ?, whop_url = ?, plan = ?, sub_status = 'active' WHERE id = ? AND sub_status <> 'free'",
+        s($d['id'] ?? ''), str_starts_with($manage, 'https://') ? $manage : null, ($m['plan'] ?? '') === 'essentiel' ? 'essentiel' : 'pro', idnum($m['est_id']));
+    } elseif ($type === 'membership.deactivated' && !empty($d['id']))
+      run("UPDATE establishments SET sub_status = 'canceled' WHERE whop_membership = ? AND sub_status = 'active'", s($d['id']));
     $res->json(['received' => true]);
   });
 }

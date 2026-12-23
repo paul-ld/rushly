@@ -1,9 +1,10 @@
 // Tests propres à la version PHP, en mode production (DEV désactivé) :
-// connexion par SMS sans Twilio, cookie sécurisé, X-Demo-As ignoré, fichiers chiffrés, webhook Stripe, sauvegarde.
+// connexion par SMS sans Twilio, cookie sécurisé, X-Demo-As ignoré, fichiers chiffrés, paiement Whop, comptes gratuits, sauvegarde.
 //   node php/tests/php.test.mjs
 import { spawn, execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
@@ -11,8 +12,9 @@ import { fileURLToPath } from "node:url";
 
 const app = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const data = fs.mkdtempSync(path.join(os.tmpdir(), "rushly-php-"));
-const DB = "rushly_test", PORT = 8192, WH = "whsec_test";
-fs.writeFileSync(path.join(data, "config.php"), `<?php return ['DB_HOST' => '127.0.0.1', 'DB_NAME' => '${DB}', 'DB_USER' => 'rushly', 'DB_PASS' => 'rushly', 'STRIPE_WEBHOOK_SECRET' => '${WH}', 'APP_URL' => 'https://app.rushly.test'];`);
+const DB = "rushly_test", PORT = 8192, WH = "ws_test";
+const FREE = execFileSync("php", ["-r", "echo password_hash('motdepasse-test', PASSWORD_BCRYPT);"]).toString();
+fs.writeFileSync(path.join(data, "config.php"), `<?php return ['DB_HOST' => '127.0.0.1', 'DB_NAME' => '${DB}', 'DB_USER' => 'rushly', 'DB_PASS' => 'rushly', 'WHOP_WEBHOOK_SECRET' => '${WH}', 'WHOP_API_KEY' => 'cle', 'WHOP_COMPANY_ID' => 'biz_1', 'WHOP_PROMO_MULTI' => 'MULTI20', 'WHOP_API' => 'http://127.0.0.1:${PORT + 1}', 'WHOP_PLANS' => ['CH_ESSENTIEL_MOIS' => 'plan_a', 'FR_SERVICE_AN' => 'plan_b'], 'FREE_ACCOUNTS' => ['Gratuit@Exemple.ch' => '${FREE}'], 'APP_URL' => 'https://app.rushly.test'];`);
 execFileSync("mysql", ["-h127.0.0.1", "-urushly", "-prushly", "-e", `DROP DATABASE IF EXISTS ${DB}; CREATE DATABASE ${DB} CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;`]);
 const env = { ...process.env, RUSHLY_DATA: data, RUSHLY_MAIL_FROM: "log" };
 const srv = spawn("php", ["-S", `127.0.0.1:${PORT}`, "php/dev-router.php"], { cwd: app, env, stdio: "ignore" });
@@ -56,7 +58,42 @@ r = await api("POST", "/api/setup", { estName: "Chez Paul", address: "1 rue du P
 assert.equal(r.status, 200);
 r = await api("GET", "/api/me");
 assert.equal(r.json.member.role, "owner"); assert.equal(r.json.est.name, "Chez Paul");
-ok("création de l'établissement");
+assert.equal(r.json.est.plan, null); assert.equal(r.json.est.sub_status, "unpaid");
+r = await api("GET", "/api/home"); assert.equal(r.status, 402);
+ok("création de l'établissement, fermé tant qu'il n'est pas payé");
+
+// Paiement Whop : page de paiement, puis webhook signé
+const est = (await api("GET", "/api/me")).json.est.id;
+const asked = [];
+const whop = http.createServer((q, a) => { let b = ""; q.on("data", (d) => (b += d)).on("end", () => { asked.push({ url: q.url, auth: q.headers.authorization, ...JSON.parse(b) }); a.setHeader("Content-Type", "application/json"); a.end('{"purchase_url":"https://whop.com/checkout/plan_a?session=ch_1"}'); }); }).listen(PORT + 1, "127.0.0.1");
+r = await api("POST", "/api/billing/checkout", { plan: "essentiel", period: "month", country: "CH" });
+assert.deepEqual(r.json, { url: "https://whop.com/checkout/plan_a?session=ch_1" });
+assert.equal(asked[0].url, "/checkout_configurations"); assert.equal(asked[0].auth, "Bearer cle"); assert.equal(asked[0].variant_id, "plan_a");
+assert.deepEqual(asked[0].metadata, { est_id: String(est), plan: "essentiel", period: "month" });
+r = await api("POST", "/api/billing/checkout", { plan: "pro", period: "month", country: "CH" }); assert.equal(r.status, 503);
+const hook = (type, id, meta, key = WH, ts = Math.floor(Date.now() / 1000)) => {
+  const evt = JSON.stringify({ api_version: "v1", type, data: { id, status: "active", manage_url: "https://whop.com/gerer/" + id, metadata: meta } });
+  const sig = crypto.createHmac("sha256", key).update(`msg_1.${ts}.${evt}`).digest("base64");
+  return api("POST", "/api/whop/webhook", evt, { "webhook-id": "msg_1", "webhook-timestamp": String(ts), "webhook-signature": `v1,AAAA v1,${sig}`, "X-Rush": "", "Content-Type": "application/json" });
+};
+const estMe = async () => (await api("GET", "/api/me")).json.est;
+r = await hook("membership.activated", "mem_1", { est_id: String(est), plan: "pro" }, "ws_faux"); assert.equal(r.status, 400); assert.equal(r.raw, "bad signature");
+r = await hook("membership.activated", "mem_1", { est_id: String(est), plan: "pro" }, WH, Math.floor(Date.now() / 1000) - 900); assert.equal(r.status, 400);
+assert.equal((await estMe()).sub_status, "unpaid");
+r = await hook("membership.activated", "mem_1", { est_id: String(est), plan: "pro" }); assert.equal(r.status, 200); assert.deepEqual(r.json, { received: true });
+assert.equal((await estMe()).plan, "pro");
+r = await api("POST", "/api/billing/portal"); assert.equal(r.json.url, "https://whop.com/gerer/mem_1");
+r = await api("POST", "/api/billing/checkout", { plan: "essentiel" }); assert.equal(r.status, 400);
+await hook("membership.deactivated", "mem_autre", {}); assert.equal((await estMe()).sub_status, "active");
+await hook("membership.deactivated", "mem_1", {}); assert.equal((await estMe()).sub_status, "canceled"); assert.equal((await estMe()).plan, null);
+await hook("membership.activated", "mem_2", { est_id: String(est), plan: "pro" }); assert.equal((await estMe()).plan, "pro");
+ok("Whop : page de paiement, webhook signé, activation, résiliation, fausse signature refusée");
+// 2e établissement du même gérant : code promo
+await api("POST", "/api/setup", { estName: "Chez Paul 2", country: "FR" });
+r = await api("POST", "/api/billing/checkout", { plan: "pro", period: "year", country: "FR" });
+assert.equal(r.json.url, "https://whop.com/checkout/plan_a?session=ch_1&promoCode=MULTI20"); assert.equal(asked.at(-1).variant_id, "plan_b");
+await api("POST", "/api/switch", { est_id: est }); whop.close();
+ok("-20 % à partir du 2e établissement");
 
 // 2. Sans X-Rush, les écritures sont refusées ; X-Demo-As est ignoré hors développement
 r = await api("POST", "/api/profile", { name: "x" }, { "X-Rush": "" });
@@ -81,24 +118,41 @@ const f2 = await fetch(`http://127.0.0.1:${PORT}/api/files/${inc.photo_file}`);
 assert.equal(f2.status, 403);
 ok("photo chiffrée (AES-256-GCM), relue à l'identique, refusée sans session");
 
-// 4. Webhook Stripe signé
-const est = (await api("GET", "/api/me")).json.est.id;
-const evt = JSON.stringify({ type: "checkout.session.completed", data: { object: { customer: "cus_1", subscription: "sub_1", client_reference_id: String(est), metadata: { plan: "essentiel" } } } });
-const t = Math.floor(Date.now() / 1000);
-const sig = crypto.createHmac("sha256", WH).update(`${t}.${evt}`).digest("hex");
-r = await api("POST", "/api/stripe/webhook", evt, { "Stripe-Signature": `t=${t},v1=${sig}`, "X-Rush": "", "Content-Type": "application/json" });
-assert.equal(r.status, 200); assert.deepEqual(r.json, { received: true });
-r = await api("POST", "/api/stripe/webhook", evt, { "Stripe-Signature": `t=${t},v1=${"0".repeat(64)}`, "X-Rush": "" });
-assert.equal(r.status, 400); assert.equal(r.raw, "bad signature");
-r = await api("GET", "/api/me");
-assert.equal(r.json.est.plan, "essentiel"); assert.equal(r.json.est.sub_status, "active");
-ok("webhook Stripe : signature vérifiée, abonnement activé");
+// 4. Offre Essentiel : 15 salariés, pas d'extras, pointage compris
+await hook("membership.activated", "mem_2", { est_id: String(est), plan: "essentiel" });
+assert.equal((await estMe()).plan, "essentiel");
+r = await api("GET", "/api/punches/pending"); assert.equal(r.status, 200);
+r = await api("GET", "/api/overtime"); assert.equal(r.status, 200);
+r = await api("POST", "/api/team/invite", { role: "extra" }); assert.equal(r.status, 402);
+{
+  const inv = (await api("POST", "/api/team/invite", { role: "employee", post: "Salle" })).json.link.split("/").pop();
+  const sql = (x) => execFileSync("mysql", ["-h127.0.0.1", "-urushly", "-prushly", DB, "-e", x], { stdio: "pipe" });
+  for (let i = 0; i < 15; i++) sql(`INSERT INTO users (phone, name, created_at) VALUES ('+4170000000${i}', 'E${i}', 1); INSERT INTO members (est_id, user_id, role, post, created_at) VALUES (${est}, LAST_INSERT_ID(), 'employee', 'Salle', 1)`);
+  r = await api("POST", "/api/team/invite", { role: "employee" }); assert.equal(r.status, 402); assert.match(r.json.error, /15 salariés/);
+  // compte gratuit : créé depuis config.php, mot de passe, e-mail de confirmation, établissement ouvert sans payer
+  const owner = cookie; cookie = "";
+  r = await api("POST", "/api/auth/password", { email: "gratuit@exemple.ch", password: "mauvais" }); assert.equal(r.status, 400);
+  r = await api("POST", "/api/auth/password", { email: "Gratuit@exemple.ch", password: "motdepasse-test" }); assert.equal(r.status, 200); assert.equal(r.json.needsSetup, true);
+  assert.match(fs.readFileSync(path.join(data, "logs/mail.log"), "utf8"), /→ gratuit@exemple\.ch : .*compte Rushly est bien créé/);
+  r = await api("POST", "/api/join", { invite: inv }); assert.equal(r.status, 402);
+  r = await api("POST", "/api/setup", { name: "Zoé", estName: "Offert" }); assert.equal(r.status, 200);
+  assert.equal((await estMe()).plan, "pro"); assert.equal((await estMe()).sub_status, "free");
+  r = await api("GET", "/api/extras"); assert.equal(r.status, 200);
+  r = await api("POST", "/api/me/password", { password: "nouveau-mot-de-passe" }); assert.equal(r.status, 200);
+  cookie = "";
+  r = await api("POST", "/api/auth/password", { email: "gratuit@exemple.ch", password: "motdepasse-test" }); assert.equal(r.status, 400);
+  r = await api("POST", "/api/auth/password", { email: "gratuit@exemple.ch", password: "nouveau-mot-de-passe" }); assert.equal(r.status, 200);
+  cookie = owner;
+  sql(`UPDATE members SET active = 0 WHERE est_id = ${est} AND role = 'employee'; DELETE FROM throttle`);
+}
+ok("offre Essentiel : 15 salariés, sans extras, pointage compris");
+ok("compte gratuit : mot de passe, e-mail de confirmation, établissement ouvert, mot de passe modifiable");
 
 // 5. QR code d'invitation, pages imprimables, CSV
 r = await api("POST", "/api/team/invite", { role: "employee", post: "Salle" });
 assert.match(r.json.link, /^https:\/\/app\.rushly\.test\/#\/rejoindre\//); assert.match(r.json.qr, /^<svg/);
 r = await api("GET", "/print/haccp");
-assert.equal(r.status, 402); // offre Essentiel : HACCP réservé à Pro
+assert.equal(r.status, 402); // offre Essentiel : HACCP réservé à Service
 ok("invitation avec QR code SVG, droits de l'offre respectés");
 
 // 6. Limite de tentatives par adresse IP (20 par heure)
