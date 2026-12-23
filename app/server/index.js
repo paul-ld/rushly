@@ -41,8 +41,15 @@ app.use("/api", (req, res) => res.status(404).json({ error: "Route inconnue" }))
 
 const pub = path.join(root, "public");
 app.use(express.static(pub, { index: false, maxAge: DEV_MODE ? 0 : "1h" }));
-const indexHtml = () => fs.readFileSync(path.join(pub, "index.html"), "utf8");
-app.get(/^\/(?!api\/|print\/).*/, (req, res) => res.set("Cache-Control", "no-cache").send(indexHtml()));
+// Titre et description propres à chaque page publique, pour Google
+const pages = JSON.parse(fs.readFileSync(path.join(root, "server/pages.json"), "utf8"));
+const esc = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#039;").replace(/</g, "&lt;");
+const indexHtml = (url) => {
+  const html = fs.readFileSync(path.join(pub, "index.html"), "utf8"), p = pages[url === "/" ? "/" : url.replace(/\/+$/, "")];
+  return p ? html.replace(/<title>.*?<\/title>/s, () => `<title>${esc(p.title)}</title>\n  <link rel="canonical" href="${esc((process.env.APP_URL || "").replace(/\/$/, "") + url)}" />`)
+    .replace(/<meta name="description"[^>]*>/, () => `<meta name="description" content="${esc(p.description)}" />`) : html;
+};
+app.get(/^\/(?!api\/|print\/).*/, (req, res) => res.set("Cache-Control", "no-cache").send(indexHtml(req.path)));
 
 // Erreurs : les HttpError ont un statut et un message pour l'utilisateur.
 app.use((err, req, res, next) => {

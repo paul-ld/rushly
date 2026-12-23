@@ -303,6 +303,13 @@ export function seedDemo() {
     "Gros week-end en vue : pensez \xE0 r\xE9pondre aux demandes \u{1F64F}",
     J - 2 * rt,
   );
+  // Nadia est en mission en ce moment : on voit l'écran de service d'un extra
+  const hm = (t) => new Date(t).toTimeString().slice(0, 5);
+  const mission = ue(
+    "INSERT INTO dispo_requests (est_id, date, start, end, post, count, note, mode, created_by, created_at, status) VALUES (?,?,?,?,?,1,'','all',?,?, 'pourvue')",
+    _e, vi(J - rt / 2), hm(J - rt / 2), hm(Math.max(J + 3 * rt, st.end)), "Bar", le.Karim, J - 2 * ft,
+  ).lastInsertRowid;
+  ue("INSERT INTO dispo_responses (request_id, member_id, answer, status, at) VALUES (?,?, 'yes', 'confirmed', ?)", Number(mission), le.Nadia, J - ft);
   seedFeatures(_e, le);
   console.log(`D\xE9mo pr\xEAte : \xAB Le Comptoir \xBB \xB7 service ${st.key}
   Propri\xE9taire 06 00 00 00 01 \xB7 Manager \u202602 \xB7 Employ\xE9 (Tom, bar) \u202603 \xB7 Extra (Julien) \u202606 \xB7 RH \u202608 \xB7 PIN tablette 1234`);

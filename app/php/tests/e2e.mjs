@@ -1,8 +1,9 @@
 // Tests dans un vrai navigateur (Chromium) contre la version PHP.
-//  A. Site « comme chez OVH » (Apache + PHP-FPM + .htaccess, mode production) : inscription par SMS, création
+//  A. Site « comme chez OVH » (Apache + PHP-FPM + .htaccess, mode production) : inscription par code, création
 //     de l'établissement, checklist trop rapide refusée, demande de congés.
 //  B. Démo « Le Comptoir » importée : chaque écran de l'application pour chaque rôle, sans erreur.
 //
+//     (le config.php de ce site doit avoir MAIL_FROM = log)
 //   E2E_URL=http://localhost:8090 E2E_DATA=/srv/ovhhome/rushly-data node php/tests/e2e.mjs
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -25,26 +26,55 @@ if (process.env.E2E_URL) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("response", (r) => r.status() >= 500 && errors.push(`${r.status()} ${r.url()}`));
-  const phone = "07" + String(Date.now()).slice(-8);
-  await page.goto(URL);
-  await page.getByPlaceholder("06 12 34 56 78").fill(phone);
-  await page.getByRole("button", { name: "Recevoir un code par SMS" }).click();
-  await page.getByLabel("Code à 6 chiffres").waitFor();
-  const log = fs.readFileSync(path.join(DATA, "logs/sms.log"), "utf8").trim().split("\n").pop();
-  assert.ok(!(await page.content()).includes(log.slice(-6)), "le code n'apparaît pas dans la page");
-  await page.getByLabel("Code à 6 chiffres").fill(/(\d{6})$/.exec(log)[1]);
-  await page.getByRole("button", { name: "Valider" }).click();
-  await page.getByText("Votre établissement").waitFor();
-  ok("connexion par code SMS (code lu dans le journal privé)");
-  await page.locator("input[autocomplete=name]").fill("Paul Test");
-  await page.getByPlaceholder("Le Comptoir").fill("Chez Paul");
-  await page.getByRole("button", { name: "Créer mon établissement" }).click();
-  await page.waitForURL(/#\/$/);
+  const email = `gerant${Date.now()}@exemple.ch`;
+  const html = await (await ctx.request.get(URL + "/inscription/extra")).text();
+  assert.match(html, /<title>Rushly pour les extras/); assert.match(html, /rel="canonical" href="[^"]+\/inscription\/extra"/);
+  const enterCode = async (page, id, logged = id) => {
+    const mail = id.includes("@");
+    await page.getByLabel(mail ? "Adresse e-mail" : "Numéro de téléphone").fill(id);
+    await page.getByRole("button", { name: /^Recevoir un code/ }).click();
+    await page.getByLabel("Code à 6 chiffres").waitFor();
+    const log = fs.readFileSync(path.join(DATA, mail ? "logs/mail.log" : "logs/sms.log"), "utf8").trim().split("\n").pop();
+    assert.ok(log.includes(logged), "bon destinataire");
+    assert.ok(!(await page.content()).includes(log.slice(-6)), "le code n'apparaît pas dans la page");
+    await page.getByLabel("Code à 6 chiffres").fill(/(\d{6})$/.exec(log)[1]);
+    await page.getByRole("button", { name: "Valider" }).click();
+  };
+  await page.goto(URL + "/inscription?x=1");
+  await page.getByRole("button", { name: /Gérant/ }).click();
+  await page.getByRole("button", { name: /je crée mon établissement/ }).click();
+  await page.getByRole("button", { name: /^Essentiel/ }).click();
+  assert.equal(await page.title(), "Choisir une offre · Rushly");
+  await page.getByRole("button", { name: "Continuer avec Essentiel" }).click();
+  await page.getByLabel("Votre prénom et nom").fill("Paul Test");
+  await page.getByLabel("Nom de l'établissement").fill("Chez Paul");
+  await page.getByRole("button", { name: "Continuer" }).click();
+  await enterCode(page, email);
+  await page.getByText("Pour bien démarrer").waitFor();
   await page.getByText("Checklists du service").waitFor();
-  ok("établissement créé, accueil affiché");
+  assert.equal((await page.evaluate(() => fetch("/api/me").then((r) => r.json()))).est.wanted_plan, "essentiel");
+  ok("compte gérant : rôle, offre, établissement, code par e-mail");
+  // Un extra colle le lien de l'équipe ; un inconnu qui se connecte est guidé vers l'inscription
+  const link = (await page.evaluate(() => fetch("/api/team/invite", { method: "POST", headers: { "X-Rush": "1", "Content-Type": "application/json" }, body: JSON.stringify({ role: "extra", post: "Salle" }) }).then((r) => r.json()))).link;
+  {
+    const c2 = await browser.newContext({ extraHTTPHeaders: { "X-Forwarded-Proto": "https" }, locale: "fr-FR", timezoneId: "Europe/Zurich" }), p2 = await c2.newPage();
+    await p2.goto(URL + "/connexion?tel=1"); // par SMS, comme avec Twilio
+    const n = "78" + String(Date.now()).slice(-7);
+    await enterCode(p2, "0" + n, "+41" + n);
+    await p2.getByText("Quel est votre rôle").waitFor();
+    await p2.getByRole("button", { name: /Extra/ }).click();
+    await p2.getByLabel("Lien de l'équipe").fill(link);
+    await p2.getByText("Équipe trouvée").waitFor();
+    await p2.getByRole("button", { name: "Continuer" }).click();
+    await p2.getByLabel("Votre prénom et nom").fill("Julien Extra");
+    await p2.getByRole("button", { name: "Rejoindre l'équipe" }).click();
+    await p2.getByText("Dossier incomplet").waitFor();
+    await c2.close();
+  }
+  ok("extra sans compte (numéro suisse) : guidé vers le lien de l'équipe, puis ses demandes");
 
   // Une checklist du service, cochée trop vite par un employé : refus « Pas si vite »
-  // (le propriétaire n'est pas concerné ; on vérifie donc côté API avec un employé invité)
+  // (le gérant n'est pas concerné ; on vérifie donc côté API avec un employé invité)
   await page.goto(URL + "/#/taches");
   await page.getByText(/Mise en place|Fermeture|Nettoyage|Ouverture/).first().click();
   await page.waitForURL(/#\/checklist\//);
@@ -90,6 +120,7 @@ const routes = {
   "+33600000002": ["/", "/taches", "/conges", "/heures", "/classement", "/depointages", "/equipe"],
   "+33600000003": ["/", "/taches", "/checklist/1", "/conges", "/classement", "/mes-heures", "/incidents", "/signaler", "/moi"],
   "+33600000006": ["/", "/documents", "/messages/6", "/classement", "/moi"],
+  "+33600000007": ["/", "/taches", "/checklist/1", "/incidents", "/incidents/1", "/passation", "/hygiene", "/demandes", "/missions", "/documents", "/moi"],
   "+33600000008": ["/", "/extras", "/extras/6", "/moi"],
 };
 let screens = 0;
@@ -118,7 +149,7 @@ for (const [phone, list] of Object.entries(routes)) {
   }
   await ctx.close();
 }
-ok(`${screens} écrans ouverts sur la démo (propriétaire, manager, employé, extra, RH) : aucune erreur`);
+ok(`${screens} écrans ouverts sur la démo (gérant, manager, employé, extra, RH) : aucune erreur`);
 
 // Anti-rush dans le navigateur : Tom coche deux points d'affilée
 const ctx = await browser.newContext({ extraHTTPHeaders: { "X-Demo-As": "+33600000003" }, locale: "fr-FR", timezoneId: TZ });
@@ -137,6 +168,29 @@ const res = await page.evaluate(async () => {
 });
 assert.equal(res[2], 429); assert.match(res[3].error, /Pas si vite/); assert.ok(res[3].wait > 0);
 ok(`anti-rush : 2e point coché trop vite refusé (« ${res[3].error} »)`);
+
+// Extra : écran des employés pendant la mission, fermeture 1 h après la fin, puis « Rallonger »
+{
+  const ctx = await browser.newContext({ extraHTTPHeaders: { "X-Demo-As": "+33600000007" }, locale: "fr-FR", timezoneId: TZ });
+  const page = await ctx.newPage(), base = `http://127.0.0.1:${PORT}/#`;
+  const nav = () => page.locator("nav.nav a").allInnerTexts().then((l) => l.map((s) => s.trim()));
+  await page.goto(base + "/");
+  await page.getByText("Checklists du service").waitFor();
+  assert.deepEqual(await nav(), ["Accueil", "Tâches", "Incidents", "Passation", "Moi"]);
+  const hm = (t) => new Date(t).toLocaleString("sv-SE", { timeZone: TZ }).slice(0, 16).split(" "), t = Date.now();
+  const [[date, start], [, end]] = [hm(t - 300 * 60e3), hm(t - 90 * 60e3)];
+  execFileSync("mysql", ["-h127.0.0.1", "-urushly", "-prushly", DB, "-e",
+    `UPDATE dispo_requests q JOIN dispo_responses r ON r.request_id = q.id JOIN members m ON m.id = r.member_id JOIN users u ON u.id = m.user_id SET q.date = '${date}', q.start = '${start}', q.end = '${end}' WHERE u.phone = '+33600000007'`]);
+  await page.goto(base + "/taches");
+  await page.reload();
+  await page.getByText("Votre service est terminé").waitFor();
+  assert.deepEqual(await nav(), ["Demandes", "Missions", "Documents", "Profil"]);
+  await page.getByRole("button", { name: /Rallonger/ }).click();
+  await page.getByText("Checklists du service").waitFor();
+  assert.deepEqual(await nav(), ["Accueil", "Tâches", "Incidents", "Passation", "Moi"]);
+  await ctx.close();
+  ok("extra : écran de service, fermeture, rallonge");
+}
 await browser.close();
 srv.kill();
 console.log("\nTests navigateur OK");

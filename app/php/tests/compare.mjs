@@ -4,6 +4,7 @@
 //   node php/tests/compare.mjs          (depuis app/, MariaDB ou MySQL lancé, client mysql installé)
 //
 // Différences voulues, ignorées ici : devCode (jamais renvoyé par PHP), qr (même lien, dessin différent).
+import { DatabaseSync } from "node:sqlite";
 import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -212,6 +213,41 @@ await POST("none", "/api/stripe/webhook", {}, { "Stripe-Signature": "t=1,v1=abc"
 await POST("none", "/api/auth/verify", { phone: "0600000001", code: "000000" });
 await POST("none", "/api/auth/send", { phone: "123" });
 await POST("none", "/api/setup", { estName: "x" });
+await POST("none", "/api/auth/send", { email: "pas une adresse" });
+await POST("none", "/api/auth/send", { email: " Lea@Exemple.CH " });
+await POST("none", "/api/auth/verify", { email: "lea@exemple.ch", code: "abc" });
+await POST("karim", "/api/team/invite", { role: "employee", email: "x@y" });
+await POST("none", "/api/join", { invite: "x" });
+await POST("tablet", "/api/join", { invite: "x" });
+await POST("tom", "/api/join", { invite: "inconnu" });
+// Extra en service : mission de Nadia en cours, puis terminée depuis 90 min, puis rallongée
+const paris = (t) => new Date(t).toLocaleString("sv-SE", { timeZone: TZ }).slice(0, 16).split(" ");
+const setMission = (from, to) => {
+  const [[date, start], [, end]] = [paris(from), paris(to)];
+  const sql = `UPDATE dispo_requests SET date = '${date}', start = '${start}', \`end\` = '${end}' WHERE id = ${mission}`;
+  const db = new DatabaseSync(path.join(nodeData, "rush.db")); db.exec("PRAGMA busy_timeout = 3000"); db.exec(sql); db.close();
+  execFileSync("mysql", ["-h127.0.0.1", "-urushly", "-prushly", DB, "-e", sql]);
+};
+const inService = ["/api/me", "/api/home", "/api/tasks", "/api/tasks?scope=all", "/api/incidents", "/api/handover/latest", "/api/hygiene", "/api/checklists/1", "/api/extra/home"];
+const shift = (await GET("nadia", "/api/me")).shift, mission = shift?.request_id;
+const expect = (got, want, what) => { if (got === want) ok++; else { ko++; failures.push(`✗ ${what} : ${got} au lieu de ${want}`); } };
+expect(shift?.state, "active", "Nadia en mission");
+for (const u of inService) await GET("nadia", u);
+await POST("nadia", "/api/extra/extend"); // pas encore terminé : refusé
+await POST("nadia", "/api/incidents/2/resolve", { resolution: "Réglé" });
+const min = 60e3, T = Date.now();
+setMission(T - 300 * min, T - 90 * min);
+expect((await GET("nadia", "/api/me")).shift?.state, "ended", "écran fermé 1 h après la fin");
+for (const u of inService) await GET("nadia", u);
+await POST("nadia", "/api/tasks/2/toggle");
+await POST("nadia", "/api/extra/extend");
+expect((await GET("nadia", "/api/me")).shift?.state, "active", "service rallongé");
+for (const u of inService) await GET("nadia", u);
+await POST("nadia", "/api/extra/extend");
+await POST("nadia", "/api/extra/extend");
+await POST("tom", "/api/extra/extend");
+await POST("julien", "/api/extra/extend");
+await GET("karim", "/api/notifications");
 for (const as of ["sarah", "karim", "tom", "julien"]) for (const u of ["/api/home", "/api/points", "/api/tasks?scope=all", "/api/history?days=90"]) await GET(as, u);
 
 // Tâches de fond : le minuteur Node tourne 60 s après le démarrage ; côté PHP, une requête la déclenche après sa réponse.

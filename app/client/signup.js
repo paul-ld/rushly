@@ -1,0 +1,273 @@
+// Rushly : connexion, création de compte (rôle → équipe ou établissement → téléphone) et premiers pas.
+import {
+  html, useState, useEffect, useRef, useApi, useAction, post, toast, go, Icon, Loading, store, Sheet, Segmented, getQuery, refreshMe,
+  ROLE_LABELS, enableNotifications, isManager,
+} from "./app.js";
+
+/* ---------------------------------------------------------------- Téléphone : pays avec drapeau
+   Drapeaux dessinés en SVG : les emojis drapeaux ne s'affichent pas sous Windows. */
+const bands = (dir, ...colors) => {
+  const n = colors.length;
+  return colors.map((c, i) => (dir === "v" ? `<rect x="${(i * 24) / n}" width="${24 / n}" height="16" fill="${c}"/>` : `<rect y="${(i * 16) / n}" width="24" height="${16 / n}" fill="${c}"/>`)).join("");
+};
+const COUNTRIES = [
+  { id: "CH", name: "Suisse", dial: "41", ex: "079 123 45 67", flag: '<rect width="24" height="16" fill="#d8232a"/><path d="M10.4 3h3.2v3.4H17v3.2h-3.4V13h-3.2V9.600H7V6.400h3.4z" fill="#fff"/>' },
+  { id: "FR", name: "France", dial: "33", ex: "06 12 34 56 78", flag: bands("v", "#0055a4", "#fff", "#ef4135") },
+  { id: "BE", name: "Belgique", dial: "32", ex: "0470 12 34 56", flag: bands("v", "#111", "#fdda24", "#ef3340") },
+  { id: "LU", name: "Luxembourg", dial: "352", ex: "621 123 456", flag: bands("h", "#ef3340", "#fff", "#00a3e0") },
+  { id: "MC", name: "Monaco", dial: "377", ex: "06 12 34 56 78", flag: bands("h", "#ce1126", "#fff") },
+  { id: "DE", name: "Allemagne", dial: "49", ex: "0151 23456789", flag: bands("h", "#111", "#d00", "#ffce00") },
+  { id: "AT", name: "Autriche", dial: "43", ex: "0664 1234567", flag: bands("h", "#ed2939", "#fff", "#ed2939") },
+  { id: "IT", name: "Italie", dial: "39", ex: "312 345 6789", keep0: true, flag: bands("v", "#009246", "#fff", "#ce2b37") },
+  { id: "ES", name: "Espagne", dial: "34", ex: "612 34 56 78", flag: bands("h", "#aa151b", "#f1bf00", "#f1bf00", "#aa151b") },
+  { id: "PT", name: "Portugal", dial: "351", ex: "912 345 678", flag: '<rect width="24" height="16" fill="#da291c"/><rect width="9.6" height="16" fill="#046a38"/><circle cx="9.6" cy="8" r="3" fill="#ffe900"/>' },
+];
+const Flag = ({ c }) => html`<svg class="flag" viewBox="0 0 24 16" aria-hidden="true" dangerouslySetInnerHTML=${{ __html: c.flag }}></svg>`;
+const TZ_COUNTRY = { "Europe/Zurich": "CH", "Europe/Paris": "FR", "Europe/Brussels": "BE", "Europe/Luxembourg": "LU", "Europe/Monaco": "MC", "Europe/Berlin": "DE", "Europe/Vienna": "AT", "Europe/Rome": "IT", "Europe/Madrid": "ES", "Europe/Lisbon": "PT" };
+export function defaultCountry() {
+  const id = localStorage.getItem("rush-country") || TZ_COUNTRY[Intl.DateTimeFormat().resolvedOptions().timeZone] || "CH";
+  return COUNTRIES.find((c) => c.id === id) || COUNTRIES[0];
+}
+// « 079 123 45 67 » + Suisse → « +41791234567 ». Un numéro déjà tapé avec + ou 00 est gardé tel quel.
+export function fullPhone(c, value) {
+  const v = value.replace(/[^\d+]/g, "");
+  if (v.startsWith("+")) return v;
+  if (v.startsWith("00")) return "+" + v.slice(2);
+  return "+" + c.dial + (c.keep0 ? v : v.replace(/^0/, ""));
+}
+export const phoneOk = (p) => /^\+\d{10,15}$/.test(p);
+export function PhoneInput({ value, onChange, country, onCountry }) {
+  const [open, setOpen] = useState(false);
+  return html`<div class="phone">
+    <button type="button" class="input country" aria-label=${`Pays : ${country.name}, +${country.dial}`} onClick=${() => setOpen(true)}><${Flag} c=${country} />+${country.dial}<${Icon} n="chev" s=${14} /></button>
+    <input class="input strong" type="tel" inputmode="tel" autocomplete="tel-national" aria-label="Numéro de téléphone" value=${value} placeholder=${country.ex} onInput=${(e) => onChange(e.target.value)} />
+    ${open && html`<${Sheet} onClose=${() => setOpen(false)}><h3>Votre pays</h3>
+      <div class="countries">${COUNTRIES.map((c) => html`<button type="button" class="row" aria-pressed=${c.id === country.id} onClick=${() => {
+        localStorage.setItem("rush-country", c.id);
+        onCountry(c);
+        setOpen(false);
+      }}><${Flag} c=${c} /><span class="grow t">${c.name}</span><span class="s">+${c.dial}</span>${c.id === country.id && html`<${Icon} n="check" s=${18} />`}</button>`)}</div>
+      <div class="s" style="margin-top:10px">Autre pays : tapez le numéro complet, avec le +.</div><//>`}
+  </div>`;
+}
+
+function AutoInput(props) {
+  const ref = useRef();
+  useEffect(() => ref.current?.focus(), []);
+  return html`<input ref=${ref} ...${props} />`;
+}
+
+/* ---------------------------------------------------------------- Numéro puis code reçu par SMS */
+// Sans Twilio, le code part par e-mail (store.me.login = "email"). Avec Twilio : SMS, l'e-mail restant possible.
+export const byEmail = () => store.me?.login === "email" && !getQuery().get("tel");
+export const cleanEmail = (v) => v.trim().toLowerCase();
+export const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(cleanEmail(v));
+function PhoneAndCode({ invite, name, onDone, footer }) {
+  const [mail, setMail] = useState(byEmail);
+  const [country, setCountry] = useState(defaultCountry);
+  const [value, setValue] = useState("");
+  const [sent, setSent] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, run] = useAction();
+  const phone = mail ? cleanEmail(value) : fullPhone(country, value);
+  const valid = mail ? emailOk(value) : phoneOk(phone);
+  const id = (v) => (v.includes("@") ? { email: v } : { phone: v });
+  const send = async (e) => {
+    e?.preventDefault();
+    const r = await run(() => post("/auth/send", id(phone)));
+    if (!r) return;
+    setSent(phone);
+    if (r.devCode) (setCode(r.devCode), toast(`Mode test : code ${r.devCode}`));
+  };
+  const verify = async (e) => {
+    e.preventDefault();
+    await run(async () => onDone(await post("/auth/verify", { ...id(sent), code, invite, name: name || undefined })));
+  };
+  if (!sent)
+    return html`<form onSubmit=${send}><label class="lbl">${mail ? "Adresse e-mail" : "Numéro de téléphone"}</label>
+      ${mail ? html`<input class="input strong" type="email" autocomplete="email" autocapitalize="off" spellcheck="false" aria-label="Adresse e-mail" placeholder="prenom@exemple.ch" value=${value} onInput=${(e) => setValue(e.target.value)} />`
+        : html`<${PhoneInput} value=${value} onChange=${setValue} country=${country} onCountry=${setCountry} />`}
+      <button class="btn brand block big" style="margin-top:20px" disabled=${busy || !valid || name === ""}>${mail ? "Recevoir un code par e-mail" : "Recevoir un code par SMS"}</button>
+      ${store.me.login === "sms" && html`<button type="button" class="link" style="background:none;border:0;cursor:pointer;margin-top:12px" onClick=${() => (setMail(!mail), setValue(""))}>${mail ? "Utiliser mon numéro de téléphone" : "Utiliser mon adresse e-mail"}</button>`}
+      <div class="s" style="margin-top:14px">${mail ? "Votre adresse" : "Votre numéro"} sert uniquement à vous connecter. Aucun mot de passe à retenir.</div>${footer}</form>`;
+  return html`<form onSubmit=${verify}><label class="lbl">Code reçu ${sent.includes("@") ? "à" : "au"} ${sent}</label>
+      <${AutoInput} class="input strong code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Code à 6 chiffres" value=${code} onInput=${(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+      ${sent.includes("@") && html`<div class="s" style="margin-top:8px">Rien reçu ? Regardez aussi dans les courriers indésirables.</div>`}
+      <button class="btn brand block big" style="margin-top:20px" disabled=${busy || code.length !== 6}>Valider</button>
+      <div class="split" style="margin-top:12px"><button type="button" class="btn small" onClick=${() => (setSent(""), setCode(""))}>${sent.includes("@") ? "Changer d'adresse" : "Changer de numéro"}</button>
+        <button type="button" class="btn small" disabled=${busy} onClick=${send}>Renvoyer le code</button></div></form>`;
+}
+
+export function Login() {
+  return html`<div class="app nonav"><div style="margin:40px 0 28px"><div class="kicker" style="font-size:15px">Rushly</div><h1>Connexion</h1>
+      <div class="sub">Le service, sans papier ni groupe WhatsApp.</div></div>
+    <${PhoneAndCode} onDone=${async (r) => {
+      if (r.needsSetup) toast("Vous n'avez pas encore d'équipe : terminons votre compte");
+      await refreshMe();
+      go(r.needsSetup ? "/inscription" : r.needsName ? "/moi?nom=1" : "/");
+    }} footer=${html`<div class="card signup-link"><div class="grow"><div class="t">Pas encore de compte ?</div><div class="s">Gérant, manager, employé ou extra</div></div>
+      <a class="btn" href="#/inscription">Créer un compte</a></div>`} /></div>`;
+}
+
+/* ---------------------------------------------------------------- Création de compte */
+const ROLES = {
+  gerant: { role: "owner", icon: "home", label: "Gérant", sub: "Je dirige l'établissement", create: true },
+  manager: { role: "manager", icon: "list", label: "Manager", sub: "Je gère l'équipe et le service", create: true },
+  employe: { role: "employee", icon: "user", label: "Employé", sub: "Je travaille dans l'équipe" },
+  extra: { role: "extra", icon: "calendar", label: "Extra", sub: "Je fais des missions ponctuelles" },
+};
+const PLANS = {
+  essentiel: { label: "Essentiel", price: 39, points: ["Tâches et checklists", "Incidents et passation", "Infos du jour, points et congés"] },
+  pro: { label: "Pro", price: 69, points: ["Tout l'Essentiel", "Pointage et heures sup", "Hygiène HACCP et export PDF", "Extras : dossiers, vivier, demandes"] },
+};
+// Le brouillon survit à un rechargement (retour depuis l'application SMS sur certains téléphones)
+const KEY = "rush-signup";
+let draft = { plan: "pro", period: "month", name: "", estName: "", address: "", invite: "" };
+try {
+  draft = { ...draft, ...JSON.parse(sessionStorage.getItem(KEY)) };
+} catch {}
+const save = (d) => {
+  draft = { ...draft, ...d };
+  sessionStorage.setItem(KEY, JSON.stringify(draft));
+};
+const clear = () => {
+  sessionStorage.removeItem(KEY);
+  draft = { plan: "pro", period: "month", name: "", estName: "", address: "", invite: "" };
+};
+export const inviteToken = (text) => /rejoindre\/([\w-]+)/.exec(text)?.[1] || (/^[\w-]{12,}$/.test(text.trim()) ? text.trim() : "");
+
+function Page({ step, of, title, sub, back, children }) {
+  return html`<div class="app nonav">
+    <div class="signup-top">${back ? html`<button class="iconbtn" aria-label="Retour" onClick=${() => go(back)}><${Icon} n="back" /></button>` : html`<b class="kicker" style="font-size:15px">Rushly</b>`}
+      ${step && html`<div class="steps" role="img" aria-label=${`Étape ${step} sur ${of}`}>${Array.from({ length: of }, (_, i) => html`<i class=${i < step ? "on" : ""}></i>`)}</div>`}</div>
+    <h1>${title}</h1>${sub && html`<div class="sub">${sub}</div>`}<div style="margin-top:20px">${children}</div></div>`;
+}
+const Choice = ({ icon, t, s, onClick }) => html`<button class="card choice" onClick=${onClick}><div class="tile brand"><${Icon} n=${icon} /></div><div class="grow"><div class="t">${t}</div><div class="s">${s}</div></div><${Icon} n="chev" /></button>`;
+const Field = ({ label, value, onInput, ...rest }) => html`<label class="lbl">${label}</label><input class="input" aria-label=${label} value=${value} onInput=${(e) => onInput(e.target.value)} ...${rest} />`;
+
+// path : /inscription[/rôle[/equipe|tarif|etablissement|telephone]]
+export function SignUp({ path }) {
+  const [, , slug, step] = path.split("?")[0].split("/");
+  const r = ROLES[slug], base = `/inscription/${slug}`, logged = !!store.me.user;
+  if (!r) return html`<${RoleStep} logged=${logged} />`;
+  if (r.create && step === "tarif") return html`<${PlanStep} base=${base} />`;
+  if (r.create && (step === "etablissement" || (step === "telephone" && logged))) return html`<${EstStep} base=${base} logged=${logged} r=${r} />`;
+  if (r.create && step === "telephone" && draft.estName && draft.name)
+    return html`<${Page} step=${5} of=${5} back=${`${base}/etablissement`} title=${byEmail() ? "Votre adresse e-mail" : "Votre numéro"} sub=${`Dernière étape : « ${draft.estName} » est créé juste après le code.`}>
+      <${PhoneAndCode} name=${draft.name} onDone=${async (v) => {
+        if (v.needsSetup) await create();
+        else {
+          clear();
+          toast("Vous aviez déjà un compte : vous êtes connecté(e)");
+          await refreshMe();
+          go("/");
+        }
+      }} /><//>`;
+  if (r.create && step !== "equipe") {
+    const q = PLANS[getQuery().get("offre")] && getQuery().get("offre");
+    return html`<${Page} step=${2} of=${logged ? 4 : 5} back="/inscription" title="Votre équipe est-elle déjà sur Rushly ?">
+      <${Choice} icon="plus" t="Non, je crée mon établissement" s="30 jours d'essai gratuit, sans carte bancaire" onClick=${() => (q && save({ plan: q }), go(`${base}/tarif`))} />
+      <${Choice} icon="users" t="Oui, je rejoins une équipe" s="Avec le lien envoyé par l'équipe" onClick=${() => go(`${base}/equipe`)} /><//>`;
+  }
+  return html`<${TeamStep} r=${r} back=${r.create ? base : "/inscription"} />`;
+}
+
+const create = async () => {
+  await post("/setup", { name: draft.name, estName: draft.estName, address: draft.address, plan: draft.plan, period: draft.period });
+  clear();
+  await refreshMe();
+  go("/");
+};
+
+function RoleStep({ logged }) {
+  return html`<${Page} title="Créer un compte" sub="Quel est votre rôle dans l'établissement ?">
+    ${Object.entries(ROLES).map(([slug, r]) => html`<${Choice} icon=${r.icon} t=${r.label} s=${r.sub} onClick=${() => go(`/inscription/${slug}`)} />`)}
+    ${logged ? html`<button class="btn block" style="margin-top:18px" onClick=${async () => (await post("/auth/logout").catch(() => {}), (location.hash = "#/"), location.reload())}>Changer de compte</button>`
+      : html`<div class="s" style="text-align:center;margin-top:18px">Déjà un compte ? <a class="link" href="#/connexion">Se connecter</a></div>`}<//>`;
+}
+
+function TeamStep({ r, back }) {
+  const [text, setText] = useState("");
+  const token = inviteToken(text);
+  return html`<${Page} step=${2} of=${3} back=${back} title="Rejoindre votre équipe" sub="Collez le lien d'invitation reçu de votre responsable.">
+    <${Field} label="Lien de l'équipe" value=${text} onInput=${setText} placeholder="https://app.rushly.ch/#/rejoindre/…" autocomplete="off" autocapitalize="off" spellcheck="false" />
+    ${text.trim() && !token && html`<div class="s red" style="margin-top:8px">Ce n'est pas un lien d'équipe Rushly.</div>`}
+    ${token && html`<${InvitePreview} token=${token} key=${token} chosen=${r.role} />`}
+    <div class="card" style="margin-top:20px"><div class="t">Vous n'avez pas de lien ?</div>
+      <div class="s" style="margin-top:4px">Demandez-le à votre gérant ou à votre manager. Dans Rushly : Menu, Équipe, puis le bouton d'invitation.</div></div><//>`;
+}
+function InvitePreview({ token, chosen }) {
+  const { data, error } = useApi(`/invite/${token}`);
+  if (error) return html`<div class="s red" style="margin-top:8px">${error.message}. Demandez un nouveau lien.</div>`;
+  if (!data) return html`<${Loading} />`;
+  return html`<div class="card" style="margin-top:14px;border:2px solid var(--brand)"><div class="kicker">Équipe trouvée</div><h3 style="margin:4px 0">${data.est_name}</h3>
+      <div class="s">${ROLE_LABELS[data.role]}${data.post ? ` · ${data.post}` : ""}${data.by ? ` · invité par ${data.by}` : ""}</div>
+      ${data.role !== chosen && html`<div class="s" style="margin-top:6px">Ce lien donne le rôle « ${ROLE_LABELS[data.role]} ». Si ce n'est pas le vôtre, demandez un autre lien.</div>`}</div>
+    <button class="btn brand block big" onClick=${() => go(`/rejoindre/${token}`)}>Continuer</button>`;
+}
+
+function PlanStep({ base }) {
+  const [plan, setPlan] = useState(draft.plan), [period, setPeriod] = useState(draft.period);
+  return html`<${Page} step=${3} of=${store.me.user ? 4 : 5} back=${base} title="Votre offre" sub="30 jours d'essai gratuit avec toutes les fonctions Pro. Rien à payer aujourd'hui, et vous pourrez changer d'offre.">
+    <${Segmented} value=${period} onChange=${setPeriod} options=${[{ v: "month", l: "Mensuel" }, { v: "year", l: "Annuel · 2 mois offerts" }]} />
+    ${Object.entries(PLANS).map(([id, p]) => html`<button class="card plan ${plan === id ? "on" : ""}" aria-pressed=${plan === id} onClick=${() => setPlan(id)}>
+      <div class="plan-h"><h3>${p.label}</h3><b>${period === "year" ? p.price * 10 : p.price} €<small> HT / ${period === "year" ? "an" : "mois"}</small></b></div>
+      <ul>${p.points.map((x) => html`<li>${x}</li>`)}</ul></button>`)}
+    <button class="btn brand block big" style="margin-top:8px" onClick=${() => (save({ plan, period }), go(`${base}/etablissement`))}>Continuer avec ${PLANS[plan].label}</button><//>`;
+}
+
+function EstStep({ base, logged, r }) {
+  const [f, setF] = useState({ name: draft.name || store.me.user?.name || "", estName: draft.estName, address: draft.address });
+  const [busy, run] = useAction();
+  const set = (k) => (v) => setF({ ...f, [k]: v });
+  return html`<${Page} step=${4} of=${logged ? 4 : 5} back=${`${base}/tarif`} title="Votre établissement" sub=${r.role === "manager" ? "Vous en aurez la gestion complète, et vous pourrez inviter le gérant ensuite." : "Vous inviterez votre équipe juste après."}>
+    <form onSubmit=${async (e) => {
+      e.preventDefault();
+      save({ ...f, name: f.name.trim(), estName: f.estName.trim() });
+      logged ? await run(create) : go(`${base}/telephone`);
+    }}>
+      <${Field} label="Votre prénom et nom" value=${f.name} onInput=${set("name")} autocomplete="name" />
+      <${Field} label="Nom de l'établissement" value=${f.estName} onInput=${set("estName")} placeholder="Le Comptoir" autocomplete="organization" />
+      <${Field} label="Adresse (facultatif)" value=${f.address} onInput=${set("address")} placeholder="Rue, ville" autocomplete="street-address" />
+      <button class="btn brand block big" style="margin-top:20px" disabled=${busy || !f.name.trim() || !f.estName.trim()}>${logged ? "Créer mon établissement" : "Continuer"}</button></form><//>`;
+}
+
+// Lien d'invitation : /rejoindre/:token
+export function Join({ token }) {
+  const { data, error } = useApi(`/invite/${token}`);
+  const user = store.me.user;
+  const [name, setName] = useState(user?.name || draft.name);
+  const [busy, run] = useAction();
+  if (error) return html`<${Page} back="/inscription" title="Lien introuvable" sub="Ce lien d'équipe n'existe pas ou n'est plus valable. Demandez-en un nouveau à votre responsable." />`;
+  if (!data) return html`<${Loading} />`;
+  const done = async () => (clear(), await refreshMe(), go("/"));
+  return html`<${Page} step=${3} of=${3} title=${`Rejoindre ${data.est_name}`} sub=${`${data.by ? `${data.by} vous invite` : "Vous êtes invité(e)"} comme ${ROLE_LABELS[data.role].toLowerCase()}${data.post ? ` · ${data.post}` : ""}`}>
+    <${Field} label="Votre prénom et nom" value=${name} onInput=${(v) => (setName(v), save({ name: v }))} autocomplete="name" />
+    ${user ? html`<button class="btn brand block big" style="margin-top:20px" disabled=${busy || !name.trim()} onClick=${() => run(async () => (await post("/join", { invite: token, name: name.trim() }), await done()))}>Rejoindre l'équipe</button>`
+      : html`<${PhoneAndCode} invite=${token} name=${name.trim()} onDone=${done} />`}<//>`;
+}
+
+/* ---------------------------------------------------------------- Premiers pas, sur l'accueil */
+export function StartCard({ staff }) {
+  const me = store.me, key = `rush-start-${me.member.id}`;
+  const [hidden, setHidden] = useState(() => !!localStorage.getItem(key));
+  const [pin, setPin] = useState(null);
+  const [, redraw] = useState(0);
+  const [busy, run] = useAction();
+  const push = "PushManager" in window && "Notification" in window;
+  const iphone = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
+  const items = [
+    isManager(me) && staff != null && { t: "Inviter votre équipe", s: "Un lien ou un QR code par rôle", ok: staff > (me.member.role === "manager" ? 1 : 0), on: () => go("/equipe?inviter=1") },
+    { t: "Choisir votre code PIN", s: "Pour pointer sur la tablette", ok: me.member.has_pin, on: () => setPin("") },
+    push ? { t: "Activer les notifications", s: me.member.role === "extra" ? "Pour ne rater aucune demande de mission" : "Incidents urgents, congés, passation", ok: Notification.permission === "granted", on: async () => (await run(enableNotifications, "Notifications activées"), redraw(Math.random())) }
+      : iphone && { t: "Ajouter Rushly à l'écran d'accueil", s: "Dans Safari : Partager, puis « Sur l'écran d'accueil ». Nécessaire pour les notifications.", ok: false },
+  ].filter(Boolean);
+  if (hidden || me.tablet || items.every((i) => i.ok)) return null;
+  return html`<div class="card"><div style="display:flex;align-items:center"><h3 class="grow">Pour bien démarrer</h3>
+      <button class="link" style="background:none;border:0;cursor:pointer" onClick=${() => (localStorage.setItem(key, "1"), setHidden(true))}>Masquer</button></div>
+    ${items.map((i) => html`<button class="row start" disabled=${i.ok || busy || !i.on} onClick=${i.on}><span class="check ${i.ok ? "on" : ""}">${i.ok && html`<${Icon} n="check" s=${18} w=${3} />`}</span>
+      <div class="grow"><div class="t">${i.t}</div><div class="s">${i.s}</div></div>${!i.ok && i.on && html`<${Icon} n="chev" />`}</button>`)}
+    ${pin !== null && html`<${Sheet} onClose=${() => setPin(null)}><h3>Votre code PIN</h3><div class="s">4 chiffres, pour pointer sur la tablette de l'établissement.</div>
+      <${AutoInput} class="input strong code" style="margin-top:14px" type="password" inputmode="numeric" maxlength="4" aria-label="Nouveau code PIN" value=${pin} onInput=${(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+      <button class="btn brand block big" style="margin-top:14px" disabled=${busy || pin.length !== 4} onClick=${async () => (await run(() => post("/me/pin", { pin }), "Code PIN enregistré")) && (setPin(null), refreshMe())}>Enregistrer</button><//>`}</div>`;
+}

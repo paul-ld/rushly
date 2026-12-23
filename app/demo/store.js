@@ -1,5 +1,5 @@
 // Démo : la base et les fichiers sont gardés dans le navigateur (localStorage), 6 heures au plus.
-const KEY = "rushly-demo-v2";
+const KEY = "rushly-demo-v3";
 const b64 = (u8) => {
   let s = "";
   for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192));

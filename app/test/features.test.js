@@ -54,3 +54,33 @@ test("checklist : impossible de cocher deux points d'affilée", () => {
   const karim = member("Karim"); // managers non concernés
   assert.doesNotThrow(() => F.paceCheck(req, karim, items[1]));
 });
+
+test("extra : écran de service de 1 h avant à 1 h après la mission, puis rallonge", () => {
+  const H = 36e5, julien = member("Julien");
+  R.run("DELETE FROM dispo_responses WHERE member_id = ?", julien.id);
+  R.run("DELETE FROM punches WHERE member_id = ? AND status = 'open'", julien.id);
+  const add = (date, start, end) => {
+    const id = Number(R.run("INSERT INTO dispo_requests (est_id, date, start, end, post, count, mode, status) VALUES (?,?,?,?,'Bar',1,'all','pourvue')", est.id, date, start, end).lastInsertRowid);
+    R.run("INSERT INTO dispo_responses (request_id, member_id, answer, status, at) VALUES (?,?,'yes','confirmed',1)", id, julien.id);
+    return id;
+  };
+  const id = add("2026-06-10", "19:00", "01:00"); // finit après minuit
+  const t = (h) => new Date(2026, 5, 10, 0, 0).getTime() + h * H;
+  const state = (h) => R.shiftOf(est, julien, t(h))?.state ?? null;
+  assert.equal(state(17.9), null);
+  assert.equal(state(18), "active");
+  assert.equal(state(25.9), "active");
+  assert.equal(state(26), "ended"); // fin 1 h + 1 h
+  assert.equal(state(28.9), "ended");
+  assert.equal(state(29), null);
+  R.run("UPDATE dispo_responses SET extended_until = ? WHERE request_id = ?", t(27), id);
+  assert.equal(state(26.5), "active");
+  assert.equal(state(27), "ended");
+  R.run("UPDATE dispo_requests SET status = 'annulée' WHERE id = ?", id);
+  assert.equal(state(20), null);
+  assert.equal(R.shiftOf(est, member("Tom"), t(20)), null);
+  // Pointé sans mission : ouvert, mais un départ oublié ne l'ouvre pas pour toujours
+  R.run("INSERT INTO punches (est_id, member_id, in_at, source, status) VALUES (?,?,?,'tablette','open')", est.id, julien.id, t(12));
+  assert.equal(state(14), "active");
+  assert.equal(state(40), null);
+});

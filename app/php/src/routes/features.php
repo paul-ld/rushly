@@ -222,8 +222,8 @@ function routes_features(App $app): void {
     $n = nameMap($req->est['id']);
     $team = ($req->query['scope'] ?? null) === 'team' && in_array($me['role'], MANAGERS, true);
     $rows = $team
-      ? all("SELECT * FROM leaves WHERE est_id = ? AND (status = 'pending' OR end_date >= ?) ORDER BY start_date", $req->est['id'], localDate(now() - 90 * DAY))
-      : all('SELECT * FROM leaves WHERE est_id = ? AND member_id = ? ORDER BY start_date DESC LIMIT 50', $req->est['id'], $me['id']);
+      ? all("SELECT * FROM leaves WHERE est_id = ? AND (status = 'pending' OR end_date >= ?) ORDER BY start_date, id", $req->est['id'], localDate(now() - 90 * DAY))
+      : all('SELECT * FROM leaves WHERE est_id = ? AND member_id = ? ORDER BY start_date DESC, id DESC LIMIT 50', $req->est['id'], $me['id']);
     $taken = 0;
     foreach (all("SELECT * FROM leaves WHERE est_id = ? AND member_id = ? AND status = 'approved' AND type = 'conges' AND start_date LIKE ? AND start_date <= ?",
       $req->est['id'], $me['id'], date('Y') . '-%', localDate()) as $l) $taken += leaveDays($l);

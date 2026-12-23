@@ -86,9 +86,14 @@ CREATE TABLE IF NOT EXISTS files (id INTEGER PRIMARY KEY, est_id INTEGER, owner_
 CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY, member_id INTEGER, title TEXT, body TEXT, url TEXT, at INTEGER, read INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, member_id INTEGER, keys TEXT);
 `);
-try {
-  kt.exec("ALTER TABLE establishments ADD COLUMN wifi_ip TEXT");
-} catch {}
+for (const sql of [
+  "ALTER TABLE establishments ADD COLUMN wifi_ip TEXT",
+  "ALTER TABLE dispo_responses ADD COLUMN extended_until INTEGER",
+  "ALTER TABLE establishments ADD COLUMN wanted_period TEXT DEFAULT 'month'",
+])
+  try {
+    kt.exec(sql);
+  } catch {}
 ((el = new Map()),
   (Ss = (t) => {
     let e = el.get(t);
@@ -146,6 +151,19 @@ function ai(t) {
     /^\+\d{8,15}$/.test(e) || w(400, "Num\xE9ro de t\xE9l\xE9phone invalide"),
     e
   );
+}
+// Identifiant de connexion : numéro de téléphone (code par SMS) ou adresse e-mail (code par e-mail).
+// Il est gardé dans users.phone, unique dans les deux cas.
+function loginId(body) {
+  if (!body.email) return ai(body.phone);
+  const e = String(body.email).trim().toLowerCase();
+  (e.length <= 120 && /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(e)) || w(400, "Adresse e-mail invalide");
+  return e;
+}
+// La version Node n'envoie pas d'e-mail : le message est affiché dans la console (la version PHP l'envoie).
+async function sendTo(id, subject, text) {
+  if (!id.includes("@")) return ir(id, text);
+  console.log(`[E-mail → ${id}] ${subject} : ${text}`);
 }
 function nr(t) {
   /^\d{4}$/.test(String(t)) || w(400, "Le code PIN doit faire 4 chiffres");
@@ -256,7 +274,7 @@ async function ir(t, e) {
     },
     body: new URLSearchParams({
       To: t,
-      From: s,
+      [s?.startsWith("MG") ? "MessagingServiceSid" : "From"]: s,
       Body: e,
     }),
   });
@@ -450,6 +468,47 @@ function jE(t) {
       }
     : null;
 }
+/* Service d'un extra. Son écran de service (le même que celui d'un employé) s'ouvre 1 h avant le début de sa
+   mission confirmée et se ferme 1 h après la fin. Il peut ensuite le rallonger, 1 h à la fois. Un extra pointé
+   sans mission dans Rushly voit aussi l'écran, tant qu'il n'a pas pointé son départ. */
+const SHIFT_MARGIN = 36e5,
+  EXTEND_STEP = 36e5,
+  EXTEND_LIMIT = 3 * 36e5, // le bouton « Rallonger » reste proposé 3 h après la fermeture
+  PUNCH_ONLY_MAX = 16 * 36e5; // un départ oublié n'ouvre pas l'écran pour toujours
+function shiftOf(est, member, t = Date.now()) {
+  if (!est || member?.role !== "extra") return null;
+  const punch = O("SELECT in_at FROM punches WHERE member_id = ? AND status = 'open'", member.id);
+  let active = null,
+    ended = null;
+  for (const q of M(
+    `SELECT q.id, q.date, q.start, q.end, q.post, r.extended_until FROM dispo_responses r JOIN dispo_requests q ON q.id = r.request_id
+     WHERE r.member_id = ? AND q.est_id = ? AND r.status = 'confirmed' AND q.status != 'annulée' AND q.date BETWEEN ? AND ? ORDER BY q.date, q.start`,
+    member.id, est.id, fe(t - 2 * 864e5), fe(t + 864e5),
+  )) {
+    const start = oi(q.date, q.start);
+    let end = oi(q.date, q.end);
+    if (end <= start) end += 864e5;
+    const until = Math.max(end + SHIFT_MARGIN, q.extended_until || 0);
+    const s = { request_id: q.id, post: q.post, start, end, until, extended: !!q.extended_until };
+    if (t >= start - SHIFT_MARGIN && t < until) active ??= s;
+    else if (t >= until && (t < until + EXTEND_LIMIT || (punch && punch.in_at >= start - SHIFT_MARGIN && punch.in_at < until))) ended = s;
+  }
+  if (active) return { state: "active", ...active };
+  if (ended) return { state: "ended", ...ended };
+  if (punch && t - punch.in_at < PUNCH_ONLY_MAX)
+    return { state: "active", request_id: null, post: "", start: punch.in_at, end: null, until: null, extended: false };
+  return null;
+}
+// Le service affiché : pour un extra, toujours celui de sa mission, même s'il arrive en avance ou finit tard.
+function serviceFor(req) {
+  const s = req.shift;
+  if (s?.state !== "active" || !s.end) return Fe(req.est);
+  const svc = Fe(req.est, Math.min(Math.max(Date.now(), s.start), s.end));
+  return svc.start >= s.end && svc.prev ? Fe(req.est, svc.prev.end) : svc;
+}
+function needShift(req, member) {
+  io(req, member) || w(403, "Cet écran s'ouvre 1 h avant votre service");
+}
 function YE(t, e, n) {
   if (t.method !== "GET" && t.path !== "/stripe/webhook" && t.get("X-Rush") !== "1")
     return e.status(403).json({
@@ -483,6 +542,11 @@ function YE(t, e, n) {
         o.member_id,
       ));
   }
+  t.shift = shiftOf(t.est, t.member);
+  // Pendant la mission, « mes tâches » comprend le poste de la mission en plus de ses postes habituels
+  t.shift?.state === "active" &&
+    t.shift.post &&
+    (t.member = { ...t.member, post: [...new Set([ro(t.shift.post), ...xn(t.member)])].join(",") });
   n();
 }
 function Rt(t) {
@@ -638,6 +702,12 @@ function Ec(t) {
     C("INSERT INTO equipment (est_id, name, min, max) VALUES (?,?,?,?)", t, "Chambre froide positive", 0, 4),
     C("INSERT INTO equipment (est_id, name, min, max) VALUES (?,?,?,?)", t, "Cong\xE9lateur", -25, -18));
 }
+function joinWith(invite, userId) {
+  const m = O("SELECT id FROM members WHERE est_id = ? AND user_id = ?", invite.est_id, userId);
+  m
+    ? C("UPDATE members SET active = 1 WHERE id = ?", m.id)
+    : C("INSERT INTO members (est_id, user_id, role, post, created_at) VALUES (?,?,?,?,?)", invite.est_id, userId, invite.role, invite.post || "", Date.now());
+}
 function fc(t) {
   (t.get("/api/me", (n, i) => {
     let s = n.est,
@@ -673,6 +743,8 @@ function fc(t) {
             name: s.name,
             address: s.address,
             plan: Rt(s),
+            wanted_plan: s.plan,
+            wanted_period: s.wanted_period,
             sub_status: s.sub_status,
             trial_ends: s.trial_ends,
             settings: Ne(s),
@@ -680,7 +752,9 @@ function fc(t) {
             has_geo: s.lat != null,
           }
         : null,
-      service: s ? Fe(s) : null,
+      service: s ? serviceFor(n) : null,
+      shift: n.shift || null,
+      login: process.env.TWILIO_SID ? "sms" : "email",
       memberships: r,
       unread: o ? O("SELECT COUNT(*) n FROM notifications WHERE member_id = ? AND read = 0", o.id).n : 0,
       vapid: er,
@@ -690,7 +764,7 @@ function fc(t) {
   }),
     t.post("/api/auth/send", async (n, i) => {
       VE(n);
-      let s = ai(n.body.phone),
+      let s = loginId(n.body),
         r = O("SELECT * FROM sms_codes WHERE phone = ?", s);
       r && Date.now() - r.sent_at < 3e4 && w(429, "Attendez 30 secondes avant de redemander un code");
       let o = String(De.randomInt(0, 1e6)).padStart(6, "0");
@@ -701,10 +775,10 @@ function fc(t) {
         Date.now() + 10 * 6e4,
         Date.now(),
       ),
-        await ir(s, `Rushly : votre code de connexion est ${o}`),
+        await sendTo(s, `${o} est votre code Rushly`, `Rushly : votre code de connexion est ${o}`),
         i.json({
           ok: !0,
-          ...(wn && !process.env.TWILIO_SID
+          ...(wn && (s.includes("@") || !process.env.TWILIO_SID)
             ? {
                 devCode: o,
               }
@@ -712,7 +786,7 @@ function fc(t) {
         }));
     }),
     t.post("/api/auth/verify", (n, i) => {
-      let s = ai(n.body.phone),
+      let s = loginId(n.body),
         r = O("SELECT * FROM sms_codes WHERE phone = ?", s);
       ((!r || r.expires < Date.now() || r.attempts >= 5) && w(400, "Code expir\xE9, demandez-en un nouveau"),
         r.code_hash !== tr(s + String(n.body.code || "")) &&
@@ -735,18 +809,8 @@ function fc(t) {
       let c = null,
         l = n.body.invite && O("SELECT * FROM invites WHERE token = ?", n.body.invite);
       if (l) {
-        let p = O("SELECT * FROM members WHERE est_id = ? AND user_id = ?", l.est_id, o.id);
-        (p
-          ? C("UPDATE members SET active = 1 WHERE id = ?", p.id)
-          : C(
-              "INSERT INTO members (est_id, user_id, role, post, created_at) VALUES (?,?,?,?,?)",
-              l.est_id,
-              o.id,
-              l.role,
-              l.post || "",
-              Date.now(),
-            ),
-          (c = l.est_id));
+        joinWith(l, o.id);
+        c = l.est_id;
       } else
         c =
           O("SELECT est_id FROM members WHERE user_id = ? AND active = 1 ORDER BY id LIMIT 1", o.id)
@@ -760,6 +824,19 @@ function fc(t) {
           ok: !0,
           needsSetup: !c,
           needsName: !O("SELECT name FROM users WHERE id = ?", o.id).name,
+        }));
+    }),
+    // Déjà connecté : rejoindre une équipe avec son lien, sans nouveau code
+    t.post("/api/join", (n, i) => {
+      (!n.user || n.tablet) && w(401, "Connexion requise");
+      let s = O("SELECT * FROM invites WHERE token = ?", String(n.body.invite || ""));
+      s || w(404, "Invitation introuvable ou expir\xE9e");
+      let r = String(n.body.name || "").trim();
+      (r && !n.user.name && C("UPDATE users SET name = ? WHERE id = ?", r.slice(0, 60), n.user.id),
+        joinWith(s, n.user.id),
+        C("UPDATE sessions SET est_id = ? WHERE token = ?", s.est_id, n.sid),
+        i.json({
+          ok: !0,
         }));
     }),
     t.post("/api/auth/logout", (n, i) => {
@@ -776,14 +853,15 @@ function fc(t) {
       let o = si(() => {
         C("UPDATE users SET name = ? WHERE id = ?", r.slice(0, 60), n.user.id);
         let c = C(
-            "INSERT INTO establishments (name, address, settings, plan, sub_status, trial_ends, created_at) VALUES (?,?,?,?,?,?,?)",
+            "INSERT INTO establishments (name, address, settings, plan, sub_status, trial_ends, created_at, wanted_period) VALUES (?,?,?,?,?,?,?,?)",
             s.slice(0, 80),
             String(n.body.address || "").slice(0, 200),
             JSON.stringify(qi),
-            "pro",
+            n.body.plan === "essentiel" ? "essentiel" : "pro", // l'offre choisie ; l'essai donne toujours accès au Pro
             "trial",
             Date.now() + 30 * dc,
             Date.now(),
+            n.body.period === "year" ? "year" : "month",
           ),
           l = Number(c.lastInsertRowid);
         return (
@@ -856,7 +934,7 @@ function fc(t) {
       (["owner", "manager", "employee", "extra", "hr"].includes(r) || w(400, "R\xF4le inconnu"),
         ["owner", "manager", "hr"].includes(r) &&
           s.role !== "owner" &&
-          w(403, "Seul le propri\xE9taire peut inviter ce r\xF4le"));
+          w(403, "Seul le g\xE9rant peut inviter ce r\xF4le"));
       let o = Cn(12);
       C(
         "INSERT INTO invites (token, est_id, role, post, invited_by, created_at) VALUES (?,?,?,?,?,?)",
@@ -868,8 +946,8 @@ function fc(t) {
         Date.now(),
       );
       let c = `${hr(n)}/#/rejoindre/${o}`;
-      (n.body.phone &&
-        (await ir(ai(n.body.phone), `${s.name} vous invite sur Rushly (${n.est.name}) : ${c}`)),
+      ((n.body.phone || n.body.email) &&
+        (await sendTo(loginId(n.body), `Rejoignez ${n.est.name} sur Rushly`, `${s.name} vous invite sur Rushly (${n.est.name}) : ${c}`)),
         i.json({
           link: c,
           qr: await pc.default.toString(c, {
@@ -900,17 +978,17 @@ function fc(t) {
       let o = n.body;
       (o.role !== void 0 &&
         o.role !== r.role &&
-        (s.role !== "owner" && w(403, "Seul le propri\xE9taire change les r\xF4les"),
+        (s.role !== "owner" && w(403, "Seul le g\xE9rant change les r\xF4les"),
         ["owner", "manager", "employee", "extra", "hr"].includes(o.role) || w(400, "R\xF4le inconnu"),
         r.role === "owner" &&
           O("SELECT COUNT(*) n FROM members WHERE est_id = ? AND role = 'owner' AND active = 1", n.est.id).n <
             2 &&
-          w(400, "Il faut garder au moins un propri\xE9taire"),
+          w(400, "Il faut garder au moins un g\xE9rant"),
         C("UPDATE members SET role = ? WHERE id = ?", o.role, r.id)),
         o.post !== void 0 && C("UPDATE members SET post = ? WHERE id = ?", String(o.post), r.id),
         o.pin && C("UPDATE members SET pin_hash = ? WHERE id = ?", nr(o.pin), r.id),
         o.active !== void 0 &&
-          (r.role === "owner" && !o.active && w(400, "Impossible de retirer un propri\xE9taire"),
+          (r.role === "owner" && !o.active && w(400, "Impossible de retirer un g\xE9rant"),
           C("UPDATE members SET active = ? WHERE id = ?", o.active ? 1 : 0, r.id)),
         o.favorite !== void 0 && C("UPDATE members SET favorite = ? WHERE id = ?", o.favorite ? 1 : 0, r.id),
         o.weekly_hours !== void 0 &&
@@ -1257,7 +1335,7 @@ function gi(t, e) {
   });
 }
 function io(t, e) {
-  return e.role !== "extra" ? !0 : !!O("SELECT 1 FROM punches WHERE member_id = ? AND status = 'open'", e.id);
+  return e.role !== "extra" || t.shift?.state === "active";
 }
 function so(t, e, n) {
   return M(
@@ -1355,7 +1433,8 @@ function Ic(t) {
   (t.get("/api/home", (i, s) => {
     let r = F(i),
       o = i.est,
-      c = Fe(o);
+      c = serviceFor(i);
+    needShift(i, r);
     gi(o, c.key);
     let l = Date.now(),
       p = V.includes(r.role),
@@ -1385,7 +1464,7 @@ function Ic(t) {
       ).n,
       incidents: T.slice(0, 3),
       incidents_total: T.length,
-      late: io(i, r) ? f : [],
+      late: f,
       checklists: so(o, c.key, (h) => p || xn(r).includes(ro(h.zone))),
       handover: hc(o, r),
       infos: Tc(o),
@@ -1409,7 +1488,7 @@ function Ic(t) {
     t.get("/api/tasks", (i, s) => {
       let r = F(i),
         o = i.est,
-        c = Fe(o);
+        c = serviceFor(i);
       if ((gi(o, c.key), !io(i, r)))
         return s.json({
           service: c,
@@ -1445,9 +1524,10 @@ function Ic(t) {
     }),
     t.get("/api/checklists/:id", (i, s) => {
       let me = F(i);
+      needShift(i, me);
       let r = O("SELECT * FROM checklists WHERE id = ? AND est_id = ?", Number(i.params.id), i.est.id);
       r || w(404, "Checklist introuvable");
-      io(i, me) && H.markChecklistOpen(r.id, me);
+      H.markChecklistOpen(r.id, me);
       let o = $e(i.est.id);
       s.json({
         ...r,
@@ -1504,7 +1584,7 @@ function Ic(t) {
     }),
     t.post("/api/tasks/:id/toggle", (i, s) => {
       let r = F(i);
-      io(i, r) || w(403, "Pointez votre arriv\xE9e pour voir les t\xE2ches");
+      io(i, r) || w(403, "Les t\xE2ches s'ouvrent 1 h avant votre service");
       let o = O("SELECT * FROM tasks WHERE id = ? AND est_id = ?", Number(i.params.id), i.est.id);
       if ((o || w(404, "T\xE2che introuvable"), o.done_at))
         (o.done_by !== r.id &&
@@ -1662,7 +1742,7 @@ function Ic(t) {
       });
     }),
     t.get("/api/incidents", (i, s) => {
-      F(i);
+      needShift(i, F(i));
       let r = $e(i.est.id),
         o = (c) => ({
           ...c,
@@ -1715,7 +1795,7 @@ function Ic(t) {
         .trim()
         .slice(0, 120);
       c || w(400, "Titre obligatoire");
-      let l = Fe(i.est),
+      let l = serviceFor(i),
         p = o.photo
           ? yt({
               estId: i.est.id,
@@ -1777,8 +1857,9 @@ function Ic(t) {
         }));
     }),
     t.post("/api/incidents/:id/resolve", (i, s) => {
-      let r = F(i, Zs),
-        o = O("SELECT * FROM incidents WHERE id = ? AND est_id = ?", Number(i.params.id), i.est.id);
+      let r = F(i, [...Zs, "extra"]);
+      needShift(i, r);
+      let o = O("SELECT * FROM incidents WHERE id = ? AND est_id = ?", Number(i.params.id), i.est.id);
       o || w(404, "Incident introuvable");
       let c = String(i.body.resolution || "")
         .trim()
@@ -1863,6 +1944,7 @@ function Ic(t) {
     }),
     t.get("/api/handover/latest", (i, s) => {
       let r = F(i);
+      needShift(i, r);
       s.json(hc(i.est, r));
     }),
     t.post("/api/handover/:id/read", (i, s) => {
@@ -2052,11 +2134,14 @@ function uf(t, e) {
 }
 function Cc(t) {
   (t.get("/api/hygiene", (l, p) => {
-    F(l, [], {
-      pro: !0,
-    });
+    needShift(
+      l,
+      F(l, [], {
+        pro: !0,
+      }),
+    );
     let u = l.est,
-      f = Fe(u),
+      f = serviceFor(l),
       T = $e(u.id),
       h = M("SELECT * FROM equipment WHERE est_id = ? AND active = 1 ORDER BY id", u.id).map((b) => {
         let g = O(
@@ -2135,7 +2220,7 @@ function Cc(t) {
         ),
         T = Number(l.body.value);
       (!f || !Number.isFinite(T) || T < -60 || T > 60) && w(400, "Relev\xE9 invalide");
-      let h = Fe(l.est),
+      let h = serviceFor(l),
         b = T < f.min || T > f.max,
         g = null;
       (b &&
@@ -2759,8 +2844,31 @@ function Cc(t) {
         ),
         docs: h,
         block_incomplete: Ne(l.est).block_incomplete,
-        on_shift: !!O("SELECT 1 FROM punches WHERE member_id = ? AND status = 'open'", u.id),
+        on_shift: l.shift?.state === "active",
+        punched: !!O("SELECT 1 FROM punches WHERE member_id = ? AND status = 'open'", u.id),
       });
+    }),
+    // « Je n'ai pas fini mon service » : rouvre (ou garde ouvert) l'écran de service 1 h de plus
+    t.post("/api/extra/extend", (l, p) => {
+      let u = F(l, ["extra"], {
+          pro: !0,
+        }),
+        f = l.shift;
+      f?.request_id || w(400, "Aucun service \xE0 rallonger");
+      let T = Date.now();
+      T < f.end && w(400, "Votre service n'est pas encore termin\xE9");
+      f.until - T > EXTEND_STEP && w(400, `Votre \xE9cran est d\xE9j\xE0 ouvert jusqu'\xE0 ${Ye(f.until)}`);
+      let h = Math.max(T, f.until) + EXTEND_STEP;
+      (C("UPDATE dispo_responses SET extended_until = ? WHERE request_id = ? AND member_id = ?", h, f.request_id, u.id),
+        be(it(l.est.id), {
+          title: "Un extra prolonge son service",
+          body: `${u.name} \xB7 fin pr\xE9vue ${Ye(f.end)} \xB7 \xE9cran ouvert jusqu'\xE0 ${Ye(h)}`,
+          url: `/#/extras/demande/${f.request_id}`,
+        }),
+        p.json({
+          ok: !0,
+          until: h,
+        }));
     }),
     t.post("/api/dispo/:id/answer", (l, p) => {
       let u = F(l, ["extra"], {
@@ -3250,6 +3358,7 @@ export {
   oi as at,
   Rs as checkPin,
   Fe as currentService,
+  shiftOf,
   On as deleteFile,
   w as fail,
   nr as hashPin,

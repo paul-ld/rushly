@@ -18,7 +18,7 @@ function config(?string $k = null, $default = null) {
   if ($c === null) {
     $f = data_dir() . '/config.php';
     $c = is_file($f) ? (require $f) : [];
-    foreach (['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASS', 'APP_URL', 'TWILIO_SID', 'TWILIO_TOKEN', 'TWILIO_FROM', 'STRIPE_SECRET_KEY',
+    foreach (['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASS', 'APP_URL', 'TWILIO_SID', 'TWILIO_TOKEN', 'TWILIO_FROM', 'MAIL_FROM', 'STRIPE_SECRET_KEY',
       'STRIPE_WEBHOOK_SECRET', 'CONTACT_EMAIL', 'VAPID_SUBJECT', 'TIMEZONE', 'DEV', 'DOC_RETENTION_MONTHS'] as $e)
       if (getenv("RUSHLY_$e") !== false) $c[$e] = getenv("RUSHLY_$e");
   }
@@ -50,13 +50,22 @@ function db(): PDO {
   return $pdo;
 }
 function migrate(PDO $pdo): void {
-  $version = 1;
+  $version = 4;
   try {
     $v = (int) $pdo->query("SELECT v FROM kv WHERE k = 'schema'")->fetchColumn();
     if ($v >= $version) return;
   } catch (PDOException) {}
   foreach (array_filter(array_map('trim', explode(";\n", preg_replace('/^--.*$/m', '', file_get_contents(__DIR__ . '/schema.sql'))))) as $sql)
     $pdo->exec($sql . ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin');
+  // Colonnes ajoutées depuis : une base déjà en ligne n'est pas recréée, on la complète
+  foreach (['dispo_responses' => ['extended_until' => 'BIGINT'], 'establishments' => ['wanted_period' => "VARCHAR(8) DEFAULT 'month'"]] as $table => $cols)
+    foreach ($cols as $col => $type)
+      if (!$pdo->query("SHOW COLUMNS FROM `$table` LIKE '$col'")->fetch())
+        try { $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$col` $type"); }
+        catch (PDOException $e) { if (($e->errorInfo[1] ?? 0) !== 1060) throw $e; } // 1060 : déjà ajoutée par une requête simultanée
+  // users.phone et sms_codes.phone contiennent aussi des adresses e-mail
+  $pdo->exec('ALTER TABLE users MODIFY phone VARCHAR(128) NOT NULL');
+  $pdo->exec('ALTER TABLE sms_codes MODIFY phone VARCHAR(128) NOT NULL');
   $pdo->prepare("REPLACE INTO kv (k, v) VALUES ('schema', ?)")->execute([$version]);
 }
 function q(string $sql, array $p): PDOStatement {
@@ -95,7 +104,7 @@ final class Req {
   public string $method; public string $path; public array $query; public array $body; public array $params = [];
   public array $headers; public string $ip; public string $rawBody = '';
   public ?array $est = null; public ?array $user = null; public ?array $member = null; public ?array $session = null;
-  public ?string $sid = null; public bool $tablet = false;
+  public ?string $sid = null; public bool $tablet = false; public ?array $shift = null;
   public function get(string $h): ?string { return $this->headers[strtolower($h)] ?? null; }
 }
 final class Res {

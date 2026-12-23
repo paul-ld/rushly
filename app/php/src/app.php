@@ -13,6 +13,16 @@ require __DIR__ . '/routes/features.php';
 
 date_default_timezone_set(config('TIMEZONE', 'Europe/Zurich'));
 
+/** Titre et description propres à chaque page publique, pour Google (server/pages.json, copié dans src/ en ligne) */
+function page_html(string $html, string $path): string {
+  foreach ([__DIR__ . '/pages.json', dirname(__DIR__, 2) . '/server/pages.json'] as $f) if (is_file($f)) break;
+  $p = json_decode((string) file_get_contents($f), true)[$path === '/' ? '/' : rtrim($path, '/')] ?? null;
+  if (!$p) return $html;
+  $e = fn($t) => htmlspecialchars($t, ENT_QUOTES);
+  $url = $e(rtrim((string) (config('APP_URL') ?: ''), '/') . $path);
+  $html = preg_replace_callback('#<title>.*?</title>#s', fn() => "<title>{$e($p['title'])}</title>\n  <link rel=\"canonical\" href=\"$url\" />", $html, 1);
+  return preg_replace_callback('#<meta name="description"[^>]*>#', fn() => "<meta name=\"description\" content=\"{$e($p['description'])}\" />", $html, 1);
+}
 function build_app(): App {
   $app = new App();
   routes_core($app); routes_service($app); routes_extras($app); routes_features($app);
@@ -73,7 +83,7 @@ function handle_request(): void {
     } else {
       // index.html : à la racine du site en ligne, dans app/public en développement
       foreach ([dirname(__DIR__) . '/index.html', dirname(__DIR__, 2) . '/public/index.html'] as $f) if (is_file($f)) break;
-      $res->set('Cache-Control', 'no-cache')->send((string) file_get_contents($f));
+      $res->set('Cache-Control', 'no-cache')->send(page_html((string) file_get_contents($f), $path));
     }
   } catch (HttpError $e) {
     $res->status($e->status)->json(array_merge($e->data ?? [], ['error' => $e->getMessage()]));
