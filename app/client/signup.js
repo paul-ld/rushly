@@ -129,6 +129,16 @@ export function Login() {
       <a class="btn" href="#/inscription">Créer un compte</a></div><${InstallCard} />`} /></div>`;
 }
 
+// Pays de l'établissement : fixe la semaine de référence du planning et des heures supplémentaires (mêmes valeurs côté serveur)
+export const WORK = { CH: { l: "Suisse", h: 42 }, FR: { l: "France", h: 35 }, BE: { l: "Belgique", h: 38 }, LU: { l: "Luxembourg", h: 40 }, XX: { l: "Autre pays", h: 40 } };
+export const guessWork = () => { const c = TZ_COUNTRY[Intl.DateTimeFormat().resolvedOptions().timeZone]; return WORK[c] ? c : c ? "XX" : ""; };
+export function WorkCountry({ value, onChange }) {
+  return html`<label class="lbl" for="work-country">Pays de l'établissement</label>
+    <select id="work-country" class="input" required value=${value} onChange=${(e) => onChange(e.target.value)}><option value="" disabled selected=${!value}>Choisir…</option>
+      ${Object.entries(WORK).map(([id, c]) => html`<option value=${id} selected=${id === value}>${c.l}</option>`)}</select>
+    ${value && html`<div class="s" style="margin-top:6px">Planning sur une base de ${WORK[value].h} h par semaine pour un plein temps, modifiable dans les réglages.</div>`}`;
+}
+
 /* ---------------------------------------------------------------- Création de compte */
 const ROLES = {
   gerant: { role: "owner", icon: "home", label: "Gérant", sub: "Je dirige l'établissement", create: true },
@@ -141,7 +151,7 @@ export const PLANS = {
   pro: { label: "Service", sub: "Service + extras + hygiène", price: { CH: 69, FR: 59 }, points: ["Tout Essentiel", "Vivier d'extras et « Qui est dispo ? »", "Appli extra et documents", "Alertes d'expiration", "Relevés de températures", "Réception des marchandises", "Salariés et extras illimités"] },
 };
 // Tarif selon la localisation de l'appareil (fuseau horaire) : francs en Suisse, euros ailleurs. Le client ne choisit pas et ne voit qu'un prix.
-const payCountry = () => (["Europe/Zurich", "Europe/Vaduz", "Europe/Busingen"].includes(Intl.DateTimeFormat().resolvedOptions().timeZone) ? "CH" : "FR");
+export const payCountry = () => (["Europe/Zurich", "Europe/Vaduz", "Europe/Busingen"].includes(Intl.DateTimeFormat().resolvedOptions().timeZone) ? "CH" : "FR");
 // Choix de la période et de l'offre : inscription et page Abonnement
 export function PlanPicker({ value, onChange }) {
   const { plan, period, country } = value, set = (k) => (v) => onChange({ ...value, [k]: v });
@@ -155,7 +165,7 @@ export function PlanPicker({ value, onChange }) {
 }
 // Le brouillon survit à un rechargement (retour depuis l'application SMS sur certains téléphones)
 const KEY = "rush-signup";
-let draft = { plan: "pro", period: "month", name: "", estName: "", address: "", invite: "" };
+let draft = { plan: "pro", period: "month", name: "", estName: "", address: "", work_country: "", invite: "" };
 try {
   draft = { ...draft, ...JSON.parse(sessionStorage.getItem(KEY)) };
 } catch {}
@@ -165,7 +175,7 @@ const save = (d) => {
 };
 const clear = () => {
   sessionStorage.removeItem(KEY);
-  draft = { plan: "pro", period: "month", name: "", estName: "", address: "", invite: "" };
+  draft = { plan: "pro", period: "month", name: "", estName: "", address: "", work_country: "", invite: "" };
 };
 export const inviteToken = (text) => /rejoindre\/([\w-]+)/.exec(text)?.[1] || (/^[\w-]{12,}$/.test(text.trim()) ? text.trim() : "");
 
@@ -196,7 +206,7 @@ export function SignUp({ path }) {
 }
 
 const create = async () => {
-  await post("/setup", { name: draft.name, estName: draft.estName, address: draft.address, plan: draft.plan, period: draft.period, country: payCountry() });
+  await post("/setup", { name: draft.name, estName: draft.estName, address: draft.address, work_country: draft.work_country, plan: draft.plan, period: draft.period, country: payCountry() });
   clear();
   await refreshMe();
   finish(4);
@@ -256,19 +266,20 @@ function PlanStep({ base }) {
 }
 
 function EstStep({ base, r }) {
-  const [f, setF] = useState({ name: draft.name || store.me.user?.name || "", estName: draft.estName, address: draft.address });
+  const [f, setF] = useState({ name: draft.name || store.me.user?.name || "", estName: draft.estName, address: draft.address, work_country: draft.work_country || guessWork() });
   const [busy, run] = useAction();
   const set = (k) => (v) => setF({ ...f, [k]: v });
   return html`<${Page} step=${4} of=${4 + plus()} back=${store.me.user?.free ? base : `${base}/tarif`} title="Votre établissement" sub=${r.role === "manager" ? "Vous en aurez la gestion complète, et vous pourrez inviter le gérant ensuite." : "Vous inviterez votre équipe juste après."}>
     <form onSubmit=${async (e) => {
       e.preventDefault();
-      save({ ...f, name: f.name.trim(), estName: f.estName.trim() });
+      save({ ...f, name: f.name.trim(), estName: f.estName.trim(), address: f.address.trim() });
       await run(create);
     }}>
       <${Field} label="Votre prénom et nom" value=${f.name} onInput=${set("name")} autocomplete="name" />
       <${Field} label="Nom de l'établissement" value=${f.estName} onInput=${set("estName")} placeholder="Le Comptoir" autocomplete="organization" />
-      <${Field} label="Adresse (facultatif)" value=${f.address} onInput=${set("address")} placeholder="Rue, ville" autocomplete="street-address" />
-      <button class="btn brand block big" style="margin-top:20px" disabled=${busy || !f.name.trim() || !f.estName.trim()}>Créer mon établissement</button></form><//>`;
+      <${Field} label="Adresse" value=${f.address} onInput=${set("address")} placeholder="Rue, ville" autocomplete="street-address" />
+      <${WorkCountry} value=${f.work_country} onChange=${set("work_country")} />
+      <button class="btn brand block big" style="margin-top:20px" disabled=${busy || !f.name.trim() || !f.estName.trim() || !f.address.trim() || !f.work_country}>Créer mon établissement</button></form><//>`;
 }
 
 // Lien d'invitation : /rejoindre/:token

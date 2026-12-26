@@ -1,6 +1,6 @@
 // Rushly : application (Preact + htm intégrés).
 // Fichier reconstruit depuis la version compilée : les noms courts viennent de la minification.
-import { InstallStep, Login, SignUp, Join, StartCard, PhoneInput, defaultCountry, fullPhone, phoneOk, emailOk, cleanEmail, Billing, PasswordCard, ContactsPage } from "./signup.js";
+import { InstallStep, Login, SignUp, Join, StartCard, PhoneInput, defaultCountry, fullPhone, phoneOk, emailOk, cleanEmail, Billing, PasswordCard, ContactsPage, WorkCountry, WORK, guessWork, payCountry } from "./signup.js";
 import { PlanningPage, PlanningCard, ExportsPage } from "./planning.js";
 import { InstallCard, InstallPage, Offline, OfflineBar } from "./install.js";
 import {
@@ -2632,7 +2632,7 @@ function Qd() {
       ${
         o.role !== "extra" &&
         _`<label class="lbl">Contrat (heures par semaine)</label>
-      <input class="input" type="number" min="0" max="60" step="0.5" placeholder=${`${t.est.settings.contract_hours ?? 35} (par d\xE9faut)`} value=${o.weekly_hours} onInput=${(y) =>
+      <input class="input" type="number" min="0" max="60" step="0.5" placeholder=${`${t.est.settings.contract_hours} (par d\xE9faut)`} value=${o.weekly_hours} onInput=${(y) =>
         c({
           ...o,
           weekly_hours: y.target.value,
@@ -3281,6 +3281,8 @@ function No() {
       name: t?.user?.name || "",
       estName: "",
       address: "",
+      work_country: guessWork(),
+      country: payCountry(),
     }),
     [i, s] = te(),
     r = (o) => (c) =>
@@ -3292,8 +3294,9 @@ function No() {
     <${q} kicker="Bienvenue" title="Votre établissement" sub="Chaque établissement a son abonnement : −20 % à partir du 2e." />
     <label class="lbl">Votre prénom et nom</label><input class="input" value=${e.name} onInput=${r("name")} autocomplete="name" />
     <label class="lbl">Nom de l'établissement</label><input class="input strong" value=${e.estName} onInput=${r("estName")} placeholder="Le Comptoir" />
-    <label class="lbl">Adresse</label><input class="input" value=${e.address} onInput=${r("address")} placeholder="12 rue de la Paix, Lyon" autocomplete="street-address" />
-    <${Be} hint="Vous pourrez inviter votre équipe juste après."><button class="btn brand block big" disabled=${i || !e.name.trim() || !e.estName.trim()}
+    <label class="lbl">Adresse</label><input class="input" value=${e.address} onInput=${r("address")} placeholder="Rue, ville" autocomplete="street-address" />
+    <${WorkCountry} value=${e.work_country} onChange=${(c) => n({ ...e, work_country: c })} />
+    <${Be} hint="Vous pourrez inviter votre équipe juste après."><button class="btn brand block big" disabled=${i || !e.name.trim() || !e.estName.trim() || !e.address.trim() || !e.work_country}
       onClick=${async () => {
         (await s(() => W("/setup", e))) && (await ot(), he("/"));
       }}>Créer mon établissement</button><//>
@@ -3662,7 +3665,10 @@ function eu() {
     </div>
     <label class="lbl">Heures suppl\xE9mentaires</label>
     <div class="card flush">
-      ${p("contract_hours", "Contrat par d\xE9faut", "h / sem.")}
+      <label class="switch"><span>Pays de l'établissement<div class="s">Fixe la semaine d'un plein temps</div></span>
+        <select class="input" style="width:auto" onChange=${(g) => s({ ...i, settings: { ...c, work_country: g.target.value, contract_hours: WORK[g.target.value].h } })}>
+          ${Object.entries(WORK).map(([g, $]) => _`<option value=${g} selected=${g === c.work_country}>${$.l}</option>`)}</select></label>
+      ${p("contract_hours", "Semaine d'un plein temps", "h / sem.")}
       ${p("overtime_warn_h", "En orange \xE0 partir de", "h / mois")}
       ${p("overtime_alert_h", "En rouge \xE0 partir de", "h / mois")}
     </div>

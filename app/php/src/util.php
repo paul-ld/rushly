@@ -19,7 +19,17 @@ function DEFAULT_SETTINGS(): array {
     'anti_rush' => true, 'task_min_sec' => 20, 'points_enabled' => true, 'contract_hours' => 35, 'overtime_warn_h' => 8, 'overtime_alert_h' => 15,
   ];
 }
-function settingsOf(array $est): array { return array_merge(DEFAULT_SETTINGS(), json_decode($est['settings'] ?: '{}', true) ?: []); }
+/** Semaine de référence d'un plein temps en restauration : CCNT en Suisse, durée légale ailleurs. XX : autre pays */
+const WEEK_HOURS = ['CH' => 42, 'FR' => 35, 'BE' => 38, 'LU' => 40, 'XX' => 40];
+function settingsOf(array $est): array {
+  $s = array_merge(DEFAULT_SETTINGS(), json_decode($est['settings'] ?: '{}', true) ?: []);
+  if (!isset(WEEK_HOURS[s($s['work_country'] ?? '')])) {
+    // Établissement créé avant le choix du pays : l'ancien réglage par défaut (35 h) suit le pays, une durée choisie reste
+    $s['work_country'] = isset(WEEK_HOURS[$est['country'] ?? '']) ? $est['country'] : 'CH';
+    if (num($s['contract_hours']) == 35) $s['contract_hours'] = WEEK_HOURS[$s['work_country']];
+  }
+  return $s;
+}
 
 /* ------------------------------------------------------------ Secrets : clé des fichiers et clés VAPID, hors du dossier web */
 function secrets(): array {

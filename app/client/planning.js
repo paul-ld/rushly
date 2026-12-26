@@ -73,11 +73,11 @@ function DayView({ data, day, onEdit, onAdd }) {
 }
 
 function WeekView({ data, onEdit, onAdd }) {
-  return html`<div class="card flush pl-wrap" tabindex="0" role="region" aria-label="Tableau de la semaine"><table class="pl-table">
-    <thead><tr><th scope="col">Équipe</th>${data.days.map((d, i) => html`<th scope="col" class=${d === data.today ? "today" : ""}>${LETTERS[i]} ${noon(d).getDate()}</th>`)}</tr></thead>
+  return html`<div class="card flush pl-wrap"><table class="pl-table" aria-label="Tableau de la semaine">
+    <thead><tr><th scope="col">Équipe</th>${data.days.map((d, i) => html`<th scope="col" class=${d === data.today ? "today" : ""}><span>${LETTERS[i]}</span> ${noon(d).getDate()}</th>`)}</tr></thead>
     <tbody>${data.members.map((m) => {
       const over = m.contract_h && m.planned_ms > m.contract_h * 36e5;
-      return html`<tr><th scope="row">${m.name.split(" ")[0]}<small class=${over ? "over" : ""}>${dur(m.planned_ms)}${m.contract_h ? ` / ${String(m.contract_h).replace(".", ",")}h` : ""}</small></th>
+      return html`<tr><th scope="row">${m.name.split(" ")[0]}<small class=${over ? "over" : ""}>${dur(m.planned_ms)}${m.contract_h ? html` <span>/ ${String(m.contract_h).replace(".", ",")}h</span>` : ""}</small></th>
       ${data.days.map((d) => {
         const list = data.shifts.filter((s) => s.member_id === m.id && s.date === d), off = data.leaves.some((l) => l.member_id === m.id && l.start_date <= d && l.end_date >= d);
         return html`<td class=${d === data.today ? "today" : ""}>${list.map((s) => html`<button class=${`pl-s${s.published ? "" : " draft"}`} disabled=${!data.can_edit} aria-label=${`${m.name}, ${longDay(d)}, ${hours(s)}`} onClick=${() => onEdit(s)}>${h(s.start)}<br />${h(s.end)}</button>`)}
