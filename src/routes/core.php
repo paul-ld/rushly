@@ -129,10 +129,13 @@ function routes_core(App $app): void {
     $estName = trim(s(body($req, 'estName')));
     $name = trim(s(truthy(body($req, 'name')) ? body($req, 'name') : $req->user['name']));
     if (!$estName || !$name) fail(400, "Nom et nom de l'établissement obligatoires");
-    $id = tx(function () use ($req, $estName, $name) {
+    $address = trim(s(body($req, 'address')));
+    $work = s(body($req, 'work_country'));
+    if (!$address || !isset(WEEK_HOURS[$work])) fail(400, "Adresse et pays de l'établissement obligatoires");
+    $id = tx(function () use ($req, $estName, $name, $address, $work) {
       run('UPDATE users SET name = ? WHERE id = ?', slice($name, 60), $req->user['id']);
       $id = run('INSERT INTO establishments (name, address, settings, plan, sub_status, trial_ends, created_at, wanted_period, country) VALUES (?,?,?,?,?,?,?,?,?)',
-        slice($estName, 80), slice(s(body($req, 'address')), 200), json_out(DEFAULT_SETTINGS()),
+        slice($estName, 80), slice($address, 200), json_out(['work_country' => $work, 'contract_hours' => WEEK_HOURS[$work]] + DEFAULT_SETTINGS()),
         body($req, 'plan') === 'essentiel' ? 'essentiel' : 'pro', // l'offre choisie, active après le paiement
         isFree($req->user['phone']) ? 'free' : 'unpaid', null, now(), body($req, 'period') === 'year' ? 'year' : 'month', body($req, 'country') === 'FR' ? 'FR' : 'CH')['lastInsertRowid'];
       run('INSERT INTO members (est_id, user_id, role, post, created_at) VALUES (?,?,?,?,?)', $id, $req->user['id'], 'owner', '', now());
