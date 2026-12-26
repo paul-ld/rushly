@@ -3,7 +3,7 @@
 > **Hébergement OVH « Perso » (mutualisé, PHP + MySQL, sans VPS) : suivez plutôt [php/GUIDE-OVH.md](php/GUIDE-OVH.md).**
 
 Rushly est une application Node (Express + SQLite). Le plus simple : un **VPS OVHcloud** avec Docker.
-Le site de présentation et la démo (`index.html`, `demo/`) restent sur GitHub Pages.
+Le site de présentation (`index.html`) reste sur GitHub Pages.
 
 ## 1. Commander le serveur (OVHcloud)
 
