@@ -51,6 +51,9 @@ if (process.env.E2E_URL) {
   await page.getByRole("button", { name: "Continuer avec Essentiel" }).click();
   await page.getByLabel("Votre prénom et nom").fill("Paul Test");
   await page.getByLabel("Nom de l'établissement").fill("Chez Paul");
+  assert.ok(await page.getByRole("button", { name: "Créer mon établissement" }).isDisabled(), "adresse obligatoire");
+  await page.getByLabel("Adresse", { exact: true }).fill("Rue du Port 1, Genève");
+  assert.equal(await page.getByLabel("Pays de l'établissement").inputValue(), "CH");
   await page.getByRole("button", { name: "Créer mon établissement" }).click();
   await page.getByRole("heading", { name: "Installez l'application" }).waitFor();
   await page.getByRole("button", { name: "Continuer vers le paiement" }).click();

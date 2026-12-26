@@ -139,10 +139,17 @@ for (const sql of [
     forget_alert_min: 60,
     phone_punch: !0,
   }),
-  (Ne = (t) => ({
-    ...qi,
-    ...JSON.parse(t.settings || "{}"),
-  })));
+  (Ne = (t) => {
+    let e = { ...qi, ...JSON.parse(t.settings || "{}") };
+    if (!Object.hasOwn(WEEK_HOURS, e.work_country)) {
+      // Établissement créé avant le choix du pays : l'ancien réglage par défaut (35 h) suit le pays, une durée choisie reste
+      e.work_country = Object.hasOwn(WEEK_HOURS, t.country) ? t.country : "CH";
+      if (Number(e.contract_hours) === 35) e.contract_hours = WEEK_HOURS[e.work_country];
+    }
+    return e;
+  }));
+// Semaine de référence d'un plein temps en restauration : CCNT en Suisse, durée légale ailleurs. XX : autre pays
+const WEEK_HOURS = { CH: 42, FR: 35, BE: 38, LU: 40, XX: 40 };
 // ---- ys
 // ---- nl
 // ---- il
@@ -888,13 +895,16 @@ function fc(t) {
       let s = String(n.body.estName || "").trim(),
         r = String(n.body.name || n.user.name || "").trim();
       (!s || !r) && w(400, "Nom et nom de l'\xE9tablissement obligatoires");
+      let addr = String(n.body.address || "").trim(),
+        work = String(n.body.work_country || "");
+      (!addr || !Object.hasOwn(WEEK_HOURS, work)) && w(400, "Adresse et pays de l'établissement obligatoires");
       let o = si(() => {
         C("UPDATE users SET name = ? WHERE id = ?", r.slice(0, 60), n.user.id);
         let c = C(
             "INSERT INTO establishments (name, address, settings, plan, sub_status, trial_ends, created_at, wanted_period, country) VALUES (?,?,?,?,?,?,?,?,?)",
             s.slice(0, 80),
-            String(n.body.address || "").slice(0, 200),
-            JSON.stringify(qi),
+            addr.slice(0, 200),
+            JSON.stringify({ ...qi, work_country: work, contract_hours: WEEK_HOURS[work] }),
             n.body.plan === "essentiel" ? "essentiel" : "pro", // l'offre choisie, active après le paiement
             "unpaid",
             null,

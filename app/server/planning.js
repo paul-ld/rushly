@@ -98,7 +98,7 @@ export function routesPlanning(app) {
     res.json({
       week, today: localDate(), days: [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(week, i)), can_edit: mgr, me: me.id,
       members: people.map((p) => ({
-        id: p.id, name: p.name, post: p.post, contract_h: mgr || p.id === me.id ? p.weekly_hours || Number(st.contract_hours) || 35 : null,
+        id: p.id, name: p.name, post: p.post, contract_h: mgr || p.id === me.id ? p.weekly_hours || Number(st.contract_hours) || null : null,
         planned_ms: shifts.filter((s) => s.member_id === p.id).reduce((a, s) => a + s.ms, 0),
       })),
       shifts,

@@ -95,7 +95,7 @@ function routes_planning(App $app): void {
     $res->json([
       'week' => $week, 'today' => localDate(), 'days' => array_map(fn($i) => addDays($week, $i), range(0, 6)), 'can_edit' => $mgr, 'me' => $me['id'],
       'members' => array_values(array_map(fn($p) => ['id' => $p['id'], 'name' => $p['name'], 'post' => $p['post'],
-        'contract_h' => $mgr || $p['id'] === $me['id'] ? ($p['weekly_hours'] ?: (numSetting($st['contract_hours']) ?: 35)) : null, 'planned_ms' => $hours[$p['id']] ?? 0], $people)),
+        'contract_h' => $mgr || $p['id'] === $me['id'] ? ($p['weekly_hours'] ?: (numSetting($st['contract_hours']) ?: null)) : null, 'planned_ms' => $hours[$p['id']] ?? 0], $people)),
       'shifts' => $shifts,
       'leaves' => array_values(array_filter(all("SELECT member_id, start_date, end_date, half FROM leaves WHERE est_id = ? AND status = 'approved' AND start_date <= ? AND end_date >= ? ORDER BY start_date, id", $est, $last, $week),
         fn($l) => isset($people[$l['member_id']]))),

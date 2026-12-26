@@ -54,11 +54,12 @@ assert.equal(r.status, 400); assert.equal(r.json.error, "Code incorrect");
 r = await api("POST", "/api/auth/verify", { phone: "0612345678", code, name: "Paul" });
 assert.equal(r.status, 200); assert.match(r.setCookie, /HttpOnly/i); assert.match(r.setCookie, /Secure/i); assert.match(r.setCookie, /SameSite=Lax/i);
 ok("cookie de session HttpOnly + Secure + SameSite=Lax");
-r = await api("POST", "/api/setup", { estName: "Chez Paul", address: "1 rue du Port" });
+r = await api("POST", "/api/setup", { estName: "Chez Paul", address: "1 rue du Port" }); assert.equal(r.status, 400); // pays obligatoire
+r = await api("POST", "/api/setup", { estName: "Chez Paul", address: "1 rue du Port", work_country: "BE" });
 assert.equal(r.status, 200);
 r = await api("GET", "/api/me");
 assert.equal(r.json.member.role, "owner"); assert.equal(r.json.est.name, "Chez Paul");
-assert.equal(r.json.est.plan, null); assert.equal(r.json.est.sub_status, "unpaid");
+assert.equal(r.json.est.settings.contract_hours, 38); assert.equal(r.json.est.plan, null); assert.equal(r.json.est.sub_status, "unpaid");
 r = await api("GET", "/api/home"); assert.equal(r.status, 402);
 ok("création de l'établissement, fermé tant qu'il n'est pas payé");
 
@@ -140,7 +141,7 @@ await hook("membership.deactivated", "mem_1", {}); assert.equal((await estMe()).
 await hook("membership.activated", "mem_2", { est_id: String(est), plan: "pro" }); assert.equal((await estMe()).plan, "pro");
 ok("Whop : page de paiement, webhook signé, activation, résiliation, fausse signature refusée");
 // 2e établissement du même gérant : code promo
-await api("POST", "/api/setup", { estName: "Chez Paul 2", country: "FR" });
+await api("POST", "/api/setup", { estName: "Chez Paul 2", country: "FR", address: "2 rue du Port", work_country: "FR" });
 r = await api("POST", "/api/billing/checkout", { plan: "pro", period: "year", country: "CH" });
 assert.equal(r.json.url, "https://whop.com/checkout/plan_a?session=ch_1&promoCode=MULTI20"); assert.equal(asked.at(-1).variant_id, "plan_b");
 await api("POST", "/api/switch", { est_id: est }); whop.close();
@@ -186,7 +187,7 @@ r = await api("POST", "/api/team/invite", { role: "extra" }); assert.equal(r.sta
   r = await api("POST", "/api/auth/password", { email: "Gratuit@exemple.ch", password: "motdepasse-test" }); assert.equal(r.status, 200); assert.equal(r.json.needsSetup, true);
   assert.match(fs.readFileSync(path.join(data, "logs/mail.log"), "utf8"), /→ gratuit@exemple\.ch : .*compte Rushly est bien créé/);
   r = await api("POST", "/api/join", { invite: inv }); assert.equal(r.status, 402);
-  r = await api("POST", "/api/setup", { name: "Zoé", estName: "Offert" }); assert.equal(r.status, 200);
+  r = await api("POST", "/api/setup", { name: "Zoé", estName: "Offert", address: "3 rue du Port", work_country: "CH" }); assert.equal(r.status, 200);
   assert.equal((await estMe()).plan, "pro"); assert.equal((await estMe()).sub_status, "free");
   r = await api("GET", "/api/extras"); assert.equal(r.status, 200);
   r = await api("POST", "/api/me/password", { password: "nouveau-mot-de-passe" }); assert.equal(r.status, 200);
