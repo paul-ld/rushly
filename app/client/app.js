@@ -1,5 +1,6 @@
 // Rushly : application (Preact + htm intégrés).
 // Fichier reconstruit depuis la version compilée : les noms courts viennent de la minification.
+import { buzz } from "./haptics.js";
 import { InstallStep, Login, SignUp, Join, StartCard, PhoneInput, defaultCountry, fullPhone, phoneOk, emailOk, cleanEmail, Billing, PasswordCard, ContactsPage, WorkCountry, WORK, guessWork, payCountry, Terms, termsOk } from "./signup.js";
 import { PlanningPage, PlanningCard, ExportsPage } from "./planning.js";
 import { InstallCard, InstallPage, Offline, OfflineBar } from "./install.js";
@@ -774,6 +775,7 @@ async function Ce(t, { method: e = "GET", body: n } = {}) {
   return r;
 }
 function me(t, e = !1) {
+  buzz(e ? "error" : "ok");
   (go?.({
     msg: t,
     err: e,
@@ -1216,7 +1218,7 @@ async function xr(t, e, n) {
       photo: i,
     }),
   );
-  r && (pointsToast(r), e());
+  r && (buzz(r.done ? "ok" : "tap"), pointsToast(r), e());
 }
 // L'écran de service de l'extra : 1 h avant → 1 h après sa mission, puis « Rallonger » (voir shiftOf côté serveur)
 const inShift = (me) => me.member?.role === "extra" && me.shift?.state === "active";
@@ -3299,7 +3301,7 @@ function No() {
     <${Terms} value=${!!e.terms} onChange=${(c) => n({ ...e, terms: c })} />
     <${Be} hint="Vous pourrez inviter votre équipe juste après."><button class="btn brand block big" disabled=${i || !e.name.trim() || !e.estName.trim() || !e.address.trim() || !e.work_country || !termsOk(e.terms)}
       onClick=${async () => {
-        (await s(() => W("/setup", e))) && (await ot(), he("/"));
+        (await s(() => W("/setup", e))) && (buzz("success"), await ot(), he("/"));
       }}>Créer mon établissement</button><//>
     ${t?.est && _`<button class="btn block" style="margin-top:16px" onClick=${() => he("/")}>Annuler</button>`}
   </div>`;

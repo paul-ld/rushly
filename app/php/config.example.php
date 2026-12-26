@@ -35,13 +35,13 @@ return [
   'WHOP_PROMO_MULTI' => '',         // code promo de -20 % appliqué dès le 2e établissement
   'WHOP_PLANS' => [                 // identifiants plan_… des 8 tarifs
     'CH_ESSENTIEL_MOIS' => '',      // 49 CHF
-    'CH_ESSENTIEL_AN' => '',        // 490 CHF
+    'CH_ESSENTIEL_AN' => '',        // 539 CHF
     'CH_SERVICE_MOIS' => '',        // 69 CHF
-    'CH_SERVICE_AN' => '',          // 690 CHF
+    'CH_SERVICE_AN' => '',          // 759 CHF
     'FR_ESSENTIEL_MOIS' => '',      // 39 €
-    'FR_ESSENTIEL_AN' => '',        // 390 €
+    'FR_ESSENTIEL_AN' => '',        // 429 €
     'FR_SERVICE_MOIS' => '',        // 59 €
-    'FR_SERVICE_AN' => '',          // 590 €
+    'FR_SERVICE_AN' => '',          // 649 €
   ],
 
   // Comptes gratuits à vie : 'adresse e-mail' => 'empreinte du mot de passe' (password_hash, jamais le mot de passe lui-même)
