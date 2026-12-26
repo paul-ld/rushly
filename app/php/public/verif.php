@@ -39,6 +39,8 @@ try {
 }
 $add('Codes de connexion', true, config('TWILIO_SID') ? 'par SMS (Twilio)' : 'par e-mail, envoyés depuis ' . mailFrom());
 $add('Connexion Google', true, config('GOOGLE_CLIENT_ID') && config('GOOGLE_CLIENT_SECRET') ? 'configurée' : 'non configurée (facultatif)');
+require_once $root . '/src/legal.php';
+$add('Pages légales et case « J\'accepte »', true, legalReady() ? 'publiées, version du ' . config('LEGAL')['DATE'] : 'conditions non publiées : remplissez LEGAL dans config.php');
 $plans = count(array_filter((array) config('WHOP_PLANS', [])));
 $add('Paiement (Whop)', true, config('WHOP_API_KEY') ? "configuré, $plans tarifs sur 8, webhook " . (config('WHOP_WEBHOOK_SECRET') ? 'configuré' : 'manquant') : 'non configuré');
 $allOk = !array_filter($rows, fn($r) => !$r[1]);

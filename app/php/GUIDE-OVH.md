@@ -205,6 +205,16 @@ Une modification fusionnée dans `main` est testée par GitHub Actions, puis pub
 2. **Clients → Créer un client → Application Web**. URI de redirection autorisé, à l'identique : `https://app.rushly.ch/api/auth/google/callback`.
 3. Dans `rushly-data/config.php`, remplissez `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET`. Le bouton « Continuer avec Google » apparaît aussitôt.
 
+## Pages légales et case « J'accepte »
+
+Les textes sont dans `app/server/legal`, sans nom ni adresse. L'identité vient du bloc `'LEGAL'` de `rushly-data/config.php`
+(modèle dans `config.example.php`). Tant que `PERSON`, `ADDRESS`, `PHONE` et `DATE` ne sont pas remplis, les conditions ne sont pas
+publiées et la case n'apparaît pas. Changez `DATE` à chaque nouvelle version ; mettez `REGISTERED` à `true` une fois l'entreprise immatriculée.
+Chaque acceptation est datée, et le texte exact est gardé dans `rushly-data/conditions`.
+
+**Effacement après résiliation** : 12 mois après la fin de l'abonnement (`EST_RETENTION_MONTHS`, `0` pour ne jamais effacer), les données
+de l'établissement sont effacées définitivement. Le gérant est prévenu par e-mail au moins 30 jours avant. Trace dans `logs/effacements.log`.
+
 ## Adresses e-mail recueillies
 
 Chaque adresse saisie est gardée, même si l'inscription n'est pas terminée. Ajoutez la vôtre dans `config.php` :

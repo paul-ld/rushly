@@ -105,7 +105,7 @@ function PhoneAndCode({ invite, name, onDone, footer, password, source = "connex
       <button class="btn brand block big" style="margin-top:20px" disabled=${busy || !valid || name === ""}>${mail ? "Recevoir un code par e-mail" : "Recevoir un code par SMS"}</button>
       ${store.me.login === "sms" && source !== "inscription" && html`<button type="button" class="link linkbtn" onClick=${() => (setMail(!mail), setValue(""))}>${mail ? "Utiliser mon numéro de téléphone" : "Utiliser mon adresse e-mail"}</button>`}
       ${password && mail && html`<button type="button" class="link linkbtn" onClick=${() => setPass("")}>Se connecter avec un mot de passe</button>`}
-      <div class="s" style="margin-top:14px">${mail ? "Votre adresse" : "Votre numéro"} sert à votre compte et à vous recontacter au sujet de votre inscription. <a class="link" href="/confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></div>${footer}</form>`;
+      <div class="s" style="margin-top:14px">${mail ? "Votre adresse" : "Votre numéro"} sert à votre compte et à vous recontacter au sujet de votre inscription. <a class="link" href="/confidentialite" target="_blank" rel="noopener">Confidentialité</a></div>${footer}</form>`;
   return html`<form onSubmit=${verify}><label class="lbl">Code reçu ${sent.includes("@") ? "à" : "au"} ${sent}</label>
       <${AutoInput} class="input strong code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Code à 6 chiffres" value=${code} onInput=${(e) => setCode(e.target.value.replace(/\D/g, ""))} />
       ${sent.includes("@") && html`<div class="s" style="margin-top:8px">Rien reçu ? Regardez aussi dans les courriers indésirables.</div>`}
@@ -137,6 +137,13 @@ export function WorkCountry({ value, onChange }) {
     <select id="work-country" class="input" required value=${value} onChange=${(e) => onChange(e.target.value)}><option value="" disabled selected=${!value}>Choisir…</option>
       ${Object.entries(WORK).map(([id, c]) => html`<option value=${id} selected=${id === value}>${c.l}</option>`)}</select>
     ${value && html`<div class="s" style="margin-top:6px">Planning sur une base de ${WORK[value].h} h par semaine pour un plein temps, modifiable dans les réglages.</div>`}`;
+}
+
+// Conditions générales : la case n'existe que si elles sont publiées (me.legal, réglé dans config.php)
+export const termsOk = (v) => !store.me.legal || v;
+export function Terms({ value, onChange }) {
+  return !store.me.legal ? null : html`<label class="terms"><input type="checkbox" checked=${value} onChange=${(e) => onChange(e.target.checked)} />
+    <span>J'accepte les <a class="link" href="/conditions" target="_blank" rel="noopener">conditions générales</a> et l'<a class="link" href="/sous-traitance" target="_blank" rel="noopener">accord de sous-traitance des données</a>.</span></label>`;
 }
 
 /* ---------------------------------------------------------------- Création de compte */
@@ -205,8 +212,8 @@ export function SignUp({ path }) {
   return html`<${TeamStep} r=${r} back=${r.create ? base : "/inscription"} />`;
 }
 
-const create = async () => {
-  await post("/setup", { name: draft.name, estName: draft.estName, address: draft.address, work_country: draft.work_country, plan: draft.plan, period: draft.period, country: payCountry() });
+const create = async (terms) => {
+  await post("/setup", { name: draft.name, estName: draft.estName, address: draft.address, work_country: draft.work_country, plan: draft.plan, period: draft.period, country: payCountry(), terms });
   clear();
   await refreshMe();
   finish(4);
@@ -267,19 +274,20 @@ function PlanStep({ base }) {
 
 function EstStep({ base, r }) {
   const [f, setF] = useState({ name: draft.name || store.me.user?.name || "", estName: draft.estName, address: draft.address, work_country: draft.work_country || guessWork() });
-  const [busy, run] = useAction();
+  const [busy, run] = useAction(), [terms, setTerms] = useState(false);
   const set = (k) => (v) => setF({ ...f, [k]: v });
   return html`<${Page} step=${4} of=${4 + plus()} back=${store.me.user?.free ? base : `${base}/tarif`} title="Votre établissement" sub=${r.role === "manager" ? "Vous en aurez la gestion complète, et vous pourrez inviter le gérant ensuite." : "Vous inviterez votre équipe juste après."}>
     <form onSubmit=${async (e) => {
       e.preventDefault();
       save({ ...f, name: f.name.trim(), estName: f.estName.trim(), address: f.address.trim() });
-      await run(create);
+      await run(() => create(terms));
     }}>
       <${Field} label="Votre prénom et nom" value=${f.name} onInput=${set("name")} autocomplete="name" />
       <${Field} label="Nom de l'établissement" value=${f.estName} onInput=${set("estName")} placeholder="Le Comptoir" autocomplete="organization" />
       <${Field} label="Adresse" value=${f.address} onInput=${set("address")} placeholder="Rue, ville" autocomplete="street-address" />
       <${WorkCountry} value=${f.work_country} onChange=${set("work_country")} />
-      <button class="btn brand block big" style="margin-top:20px" disabled=${busy || !f.name.trim() || !f.estName.trim() || !f.address.trim() || !f.work_country}>Créer mon établissement</button></form><//>`;
+      <${Terms} value=${terms} onChange=${setTerms} />
+      <button class="btn brand block big" style="margin-top:20px" disabled=${busy || !f.name.trim() || !f.estName.trim() || !f.address.trim() || !f.work_country || !termsOk(terms)}>Créer mon établissement</button></form><//>`;
 }
 
 // Lien d'invitation : /rejoindre/:token
@@ -327,7 +335,7 @@ export function Billing({ header }) {
   const live = ["active", "trialing", "past_due", "free"].includes(est.sub_status);
   const [v, setV] = useState({ plan: est.wanted_plan === "essentiel" ? "essentiel" : "pro", period: est.wanted_period === "year" ? "year" : "month", country: est.country === "FR" ? "FR" : "CH" });
   const [wait, setWait] = useState(() => !!getQuery().get("ok") && !live);
-  const [busy, run] = useAction();
+  const [busy, run] = useAction(), [terms, setTerms] = useState(false);
   // Retour de Whop : l'activation arrive par webhook, en général en quelques secondes
   useEffect(() => {
     if (!wait) return;
@@ -353,9 +361,10 @@ export function Billing({ header }) {
         ${owner && est.sub_status !== "free" && html`<button class="btn block" disabled=${busy} onClick=${() => open("/billing/portal")}><${Icon} n="card" />Gérer le paiement et les factures</button>
           <div class="s" style="margin-top:12px">Pour changer d'offre, écrivez-nous : vous ne paierez pas deux abonnements.</div>${contact}`}`
       : !owner ? html`<div class="note">L'établissement n'a pas d'abonnement actif. Prévenez le gérant.</div>`
-      : html`<div class="note" style="margin-bottom:12px">${est.sub_status === "unpaid" ? `« ${est.name} » est créé. Réglez votre offre pour ouvrir l'application à toute l'équipe.` : "Choisissez une offre pour continuer. Vos données sont conservées."}</div>
+      : html`<div class="note" style="margin-bottom:12px">${est.sub_status === "unpaid" ? `« ${est.name} » est créé. Réglez votre offre pour ouvrir l'application à toute l'équipe.` : `Choisissez une offre pour continuer. ${est.delete_at ? `Vos données sont conservées jusqu'au ${new Date(est.delete_at).toLocaleDateString("fr-CH", { day: "numeric", month: "long", year: "numeric" })}, puis effacées.` : "Vos données sont conservées."}`}</div>
         <${PlanPicker} value=${v} onChange=${setV} />
-        ${me.billing ? html`<button class="btn brand block big" disabled=${busy} onClick=${() => open("/billing/checkout", v)}>Payer l'offre ${PLANS[v.plan].label}</button>`
+        ${me.billing && !est.terms_at && html`<${Terms} value=${terms} onChange=${setTerms} />`}
+        ${me.billing ? html`<button class="btn brand block big" disabled=${busy || (!est.terms_at && !termsOk(terms))} onClick=${() => open("/billing/checkout", { ...v, terms })}>Payer l'offre ${PLANS[v.plan].label}</button>`
           : html`<div class="card"><div class="t">Le paiement en ligne sera bientôt disponible</div><div class="s" style="margin-top:4px">Votre établissement est enregistré : il s'ouvrira dès le premier paiement.</div></div>${contact}`}`}`;
 }
 
