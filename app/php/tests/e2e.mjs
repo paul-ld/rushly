@@ -54,6 +54,20 @@ if (process.env.E2E_URL) {
   assert.ok(await page.getByRole("button", { name: "Créer mon établissement" }).isDisabled(), "adresse obligatoire");
   await page.getByLabel("Adresse", { exact: true }).fill("Rue du Port 1, Genève");
   assert.equal(await page.getByLabel("Pays de l'établissement").inputValue(), "CH");
+  if (await page.evaluate(() => fetch("/api/me").then((r) => r.json()).then((m) => m.legal))) {
+    assert.ok(await page.getByRole("button", { name: "Créer mon établissement" }).isDisabled(), "conditions à accepter");
+    await page.getByRole("checkbox", { name: /J'accepte les conditions générales/ }).check();
+    for (const p of ["mentions-legales", "conditions", "confidentialite", "sous-traitance"]) {
+      const doc = await ctx.newPage();
+      for (const width of [320, 390, 1280]) {
+        await doc.setViewportSize({ width, height: 800 });
+        assert.equal((await doc.goto(`${URL}/${p}`)).status(), 200);
+        assert.ok(await doc.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${p} déborde à ${width} px`);
+      }
+      await doc.close();
+    }
+    ok("conditions à accepter, pages légales lisibles sur téléphone et ordinateur");
+  }
   await page.getByRole("button", { name: "Créer mon établissement" }).click();
   await page.getByRole("heading", { name: "Installez l'application" }).waitFor();
   await page.getByRole("button", { name: "Continuer vers le paiement" }).click();

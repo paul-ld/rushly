@@ -49,7 +49,7 @@ function db(): PDO {
   return $pdo;
 }
 function migrate(PDO $pdo): void {
-  $version = 7;
+  $version = 8;
   try {
     $v = (int) $pdo->query("SELECT v FROM kv WHERE k = 'schema'")->fetchColumn();
     if ($v >= $version) return;
@@ -58,7 +58,8 @@ function migrate(PDO $pdo): void {
     $pdo->exec($sql . ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin');
   // Colonnes ajoutées depuis : une base déjà en ligne n'est pas recréée, on la complète
   foreach (['dispo_responses' => ['extended_until' => 'BIGINT'], 'users' => ['pass_hash' => 'VARCHAR(255)', 'google_sub' => 'VARCHAR(64) UNIQUE'],
-    'establishments' => ['wanted_period' => "VARCHAR(8) DEFAULT 'month'", 'country' => "VARCHAR(2) DEFAULT 'CH'", 'whop_membership' => 'VARCHAR(64)', 'whop_url' => 'VARCHAR(500)']] as $table => $cols)
+    'establishments' => ['wanted_period' => "VARCHAR(8) DEFAULT 'month'", 'country' => "VARCHAR(2) DEFAULT 'CH'", 'whop_membership' => 'VARCHAR(64)', 'whop_url' => 'VARCHAR(500)',
+      'terms_at' => 'BIGINT', 'terms_version' => 'VARCHAR(80)', 'terms_by' => 'INT', 'ended_at' => 'BIGINT', 'purge_warned_at' => 'BIGINT']] as $table => $cols)
     foreach ($cols as $col => $type)
       if (!$pdo->query("SHOW COLUMNS FROM `$table` LIKE '$col'")->fetch())
         try { $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$col` $type"); }
@@ -66,6 +67,8 @@ function migrate(PDO $pdo): void {
   // users.phone et sms_codes.phone contiennent aussi des adresses e-mail
   $pdo->exec('ALTER TABLE users MODIFY phone VARCHAR(128) NOT NULL');
   $pdo->exec('ALTER TABLE sms_codes MODIFY phone VARCHAR(128) NOT NULL');
+  // Abonnements résiliés avant l'enregistrement de la date de fin : le délai de conservation part de maintenant
+  $pdo->exec("UPDATE establishments SET ended_at = " . now() . " WHERE sub_status = 'canceled' AND ended_at IS NULL");
   // Comptes créés avant la liste des contacts
   $pdo->exec("INSERT IGNORE INTO contacts (email, source, first_at, last_at, verified_at) SELECT phone, 'inscription', created_at, created_at, created_at FROM users WHERE phone LIKE '%@%'");
   $pdo->prepare("REPLACE INTO kv (k, v) VALUES ('schema', ?)")->execute([$version]);

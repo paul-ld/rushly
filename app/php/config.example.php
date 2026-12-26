@@ -50,6 +50,20 @@ return [
   // Notifications push : adresse de contact donnée aux services de notification
   'VAPID_SUBJECT' => 'mailto:contact@rushly.ch',
 
+  // Pages légales (/mentions-legales, /conditions, /confidentialite, /sous-traitance). Tant que PERSON, ADDRESS, PHONE et DATE
+  // ne sont pas remplis, les conditions ne sont pas publiées et la case « J'accepte » n'apparaît pas à l'inscription.
+  'LEGAL' => [
+    'COMPANY' => "Rushly, entreprise en cours d'immatriculation",
+    'PERSON' => '',                 // prénom et nom de la personne qui représente l'entreprise
+    'ADDRESS' => '',                // rue, code postal, ville, pays
+    'PHONE' => '',
+    'NUMBER' => "en cours d'immatriculation", // SIREN et RCS, ou IDE
+    'VAT' => "en cours d'immatriculation",    // numéro de TVA
+    'REGISTERED' => false,          // true une fois l'entreprise immatriculée
+    'DATE' => '',                   // date de publication, AAAA-MM-JJ ; à changer à chaque nouvelle version
+  ],
+  'EST_RETENTION_MONTHS' => 12,     // données d'un établissement effacées tant de mois après la fin de l'abonnement ; 0 : jamais
+
   'DOC_RETENTION_MONTHS' => 24,     // durée de conservation des documents des extras
   'DEV' => false,                   // ne jamais mettre true en ligne
 ];

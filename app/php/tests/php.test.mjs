@@ -213,6 +213,79 @@ for (let i = 0; i < 21; i++) last = await api("POST", "/api/auth/send", { phone:
 assert.equal(last.status, 429); assert.match(last.json.error, /Trop de tentatives/);
 ok("limite de 20 demandes de code par heure et par adresse IP (en base)");
 
+// 6 bis. Pages légales, acceptation des conditions, effacement après la fin de l'abonnement
+{
+  const cfg = path.join(data, "config.php"), base = fs.readFileSync(cfg, "utf8");
+  const sql = (x) => execFileSync("mysql", ["-h127.0.0.1", "-urushly", "-prushly", DB, "-N", "-e", x], { stdio: "pipe" }).toString().trim();
+  const page = async (p) => { const f = await fetch(`http://127.0.0.1:${PORT}${p}`); return { status: f.status, type: f.headers.get("content-type"), text: await f.text() }; };
+  // Sans LEGAL : conditions non publiées, rien d'exigé, page de confidentialité ouverte
+  assert.equal((await page("/conditions")).status, 404); assert.equal((await page("/confidentialite.html")).status, 200);
+  assert.equal((await api("GET", "/api/me")).json.legal, null);
+  fs.writeFileSync(cfg, base.replace("return [", "return ['LEGAL' => ['COMPANY' => 'Rushly en formation', 'PERSON' => 'Zoé <Test>', 'ADDRESS' => '1 rue X, Ville', 'PHONE' => '+41 00', 'NUMBER' => 'en cours', 'VAT' => 'en cours', 'DATE' => '2027-01-05'],"));
+  await new Promise((r) => setTimeout(r, 2500)); // opcache relit config.php au bout de 2 secondes
+  for (const p of ["/mentions-legales", "/conditions", "/confidentialite", "/sous-traitance"]) {
+    const g = await page(p);
+    assert.equal(g.status, 200, p); assert.match(g.type, /text\/html/); assert.ok(!/\{\{|\[à |\[nom/.test(g.text), `${p} : tout est rempli`); assert.match(g.text, /Zoé &lt;Test&gt;/); assert.match(g.text, /noindex/);
+  }
+  const cgv = (await page("/conditions")).text;
+  assert.match(cgv, /5 janvier 2027/); assert.match(cgv, /12 mois après la fin/); assert.match(cgv, /Une fois immatriculée/); assert.ok(!/\d (CHF|€) *<|49 CHF|39 €/.test(cgv), "jamais les deux prix");
+  ok("pages légales : identité prise dans config.php, non publiées sans elle");
+
+  sql("DELETE FROM throttle");
+  const before = cookie; cookie = "";
+  await api("POST", "/api/auth/send", { email: "fin@exemple.ch" });
+  const c = /(\d{6})\s*$/.exec(fs.readFileSync(path.join(data, "logs/mail.log"), "utf8"))[1];
+  await api("POST", "/api/auth/verify", { email: "fin@exemple.ch", code: c, name: "Fin" });
+  const form = { estName: "Fini", address: "4 rue du Port", work_country: "FR" };
+  r = await api("POST", "/api/setup", form); assert.equal(r.status, 400); assert.match(r.json.error, /conditions/);
+  r = await api("POST", "/api/setup", { ...form, terms: true }); assert.equal(r.status, 200);
+  const e = await estMe(), id = e.id; assert.ok(e.terms_at);
+  const version = sql(`SELECT terms_version FROM establishments WHERE id = ${id}`);
+  assert.match(version, /^2027-01-05-[0-9a-f]{16}$/); assert.match(fs.readFileSync(path.join(data, "conditions", version + ".html"), "utf8"), /Droit applicable/);
+  // Établissement créé avant les conditions : acceptation demandée au paiement
+  sql(`UPDATE establishments SET terms_at = NULL WHERE id = ${id}`);
+  r = await api("POST", "/api/billing/checkout", { plan: "essentiel" }); assert.equal(r.status, 400); assert.match(r.json.error, /conditions/);
+  await api("POST", "/api/billing/checkout", { plan: "essentiel", terms: true }); assert.ok((await estMe()).terms_at);
+  ok("conditions : case exigée par le serveur, date et texte exact gardés");
+
+  await hook("membership.activated", "mem_fin", { est_id: String(id), plan: "pro" });
+  r = await api("POST", "/api/incidents", { category: "Cuisine", title: "Photo", photo: "data:image/png;base64," + png.toString("base64") }); assert.equal(r.status, 200);
+  const file = sql(`SELECT id FROM files WHERE est_id = ${id}`), enc = path.join(data, "files", `${file}.enc`); assert.ok(fs.existsSync(enc));
+  // Une ligne dans chaque table de l'établissement ; une personne qui travaille aussi ailleurs, une autre non
+  sql(`INSERT INTO users (phone, name, created_at) VALUES ('ici@exemple.ch', 'Ici', 1), ('ailleurs@exemple.ch', 'Ailleurs', 1);
+    INSERT INTO members (est_id, user_id, role, created_at) SELECT ${id}, id, 'employee', 1 FROM users WHERE phone IN ('ici@exemple.ch', 'ailleurs@exemple.ch');
+    INSERT INTO members (est_id, user_id, role, created_at, active) SELECT ${est}, id, 'employee', 1, 0 FROM users WHERE phone = 'ailleurs@exemple.ch';`);
+  const tables = sql(`SELECT TABLE_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '${DB}' AND COLUMN_NAME = 'est_id'`).split("\n");
+  assert.ok(tables.length >= 20);
+  for (const t of tables) if (!["members", "files", "sessions", "invites", "generated", "awards"].includes(t)) sql(`INSERT INTO \`${t}\` (est_id) VALUES (${id})`);
+  sql(`INSERT INTO invites (token, est_id) VALUES ('t_fin', ${id}); INSERT IGNORE INTO \`generated\` VALUES (${id}, 'x'); INSERT INTO awards (est_id, month) VALUES (${id}, '2026-01')`);
+  sql(`INSERT INTO punch_corrections (punch_id) SELECT id FROM punches WHERE est_id = ${id}; INSERT INTO notifications (member_id) SELECT id FROM members WHERE est_id = ${id}`);
+  const count = (t, w) => Number(sql(`SELECT COUNT(*) FROM \`${t}\` WHERE ${w}`));
+  const others = () => tables.map((t) => count(t, `est_id <> ${id}`));
+  const mails = () => fs.readFileSync(path.join(data, "logs/mail.log"), "utf8").split("\n").filter((l) => /fin@exemple\.ch : .*effacées définitivement/.test(l)).length;
+  const D = 86400e3, T0 = Date.now();
+  const purge = (t) => execFileSync("php", ["-r", `require 'php/src/app.php'; run("DELETE FROM kv WHERE k = 'est_purge_at'"); purgeEstablishments(${Math.round(t)});`], { cwd: app, env });
+  purge(T0 + 3000 * D); assert.equal(count("establishments", `id = ${id}`), 1); assert.equal(mails(), 0); // abonnement actif : jamais
+  await hook("membership.deactivated", "mem_fin", {});
+  let me = await estMe(); assert.ok(me.delete_at > T0 + 360 * D && me.delete_at < T0 + 366 * D);
+  purge(T0 + 300 * D); assert.equal(mails(), 0);
+  purge(T0 + 335 * D); assert.equal(mails(), 1); purge(T0 + 350 * D); assert.equal(mails(), 1); assert.equal(count("establishments", `id = ${id}`), 1);
+  // Reprise de l'abonnement : le compte à rebours s'arrête
+  await hook("membership.activated", "mem_fin", { est_id: String(id), plan: "pro" }); purge(T0 + 3000 * D); assert.equal(count("establishments", `id = ${id}`), 1); assert.equal((await estMe()).delete_at, null);
+  await hook("membership.deactivated", "mem_fin", {});
+  // Jamais prévenu : l'e-mail part d'abord, l'effacement attend 30 jours de plus
+  purge(T0 + 800 * D); assert.equal(count("establishments", `id = ${id}`), 1); assert.equal(mails(), 2);
+  purge(T0 + 829 * D); assert.equal(count("establishments", `id = ${id}`), 1);
+  const kept = others(), users = count("users", "1");
+  purge(T0 + 831 * D);
+  assert.equal(count("establishments", `id = ${id}`), 0); for (const t of tables) assert.equal(count(t, `est_id = ${id}`), 0, `${t} vidée`);
+  assert.deepEqual(others(), kept, "les autres établissements sont intacts"); assert.equal(count("punch_corrections", "punch_id NOT IN (SELECT id FROM punches)"), 0); assert.equal(count("notifications", "member_id NOT IN (SELECT id FROM members)"), 0);
+  assert.equal(users - count("users", "1"), 2); assert.equal(count("users", "phone = 'ailleurs@exemple.ch'"), 1); assert.equal(count("users", "phone = 'ici@exemple.ch'"), 0); assert.equal(count("contacts", "email = 'fin@exemple.ch'"), 0);
+  assert.ok(!fs.existsSync(enc), "photo effacée du disque");
+  ok("fin d'abonnement : avertissement, 30 jours de délai, reprise possible, effacement complet sans toucher aux autres");
+  fs.writeFileSync(cfg, base); cookie = before;
+}
+
 // 7. Sauvegarde et tâche planifiée
 const out = execFileSync("php", ["php/cron/cron.php", "--backup"], { cwd: app, env }).toString();
 assert.match(out, /Sauvegarde/);

@@ -1,6 +1,6 @@
 // Rushly : application (Preact + htm intégrés).
 // Fichier reconstruit depuis la version compilée : les noms courts viennent de la minification.
-import { InstallStep, Login, SignUp, Join, StartCard, PhoneInput, defaultCountry, fullPhone, phoneOk, emailOk, cleanEmail, Billing, PasswordCard, ContactsPage, WorkCountry, WORK, guessWork, payCountry } from "./signup.js";
+import { InstallStep, Login, SignUp, Join, StartCard, PhoneInput, defaultCountry, fullPhone, phoneOk, emailOk, cleanEmail, Billing, PasswordCard, ContactsPage, WorkCountry, WORK, guessWork, payCountry, Terms, termsOk } from "./signup.js";
 import { PlanningPage, PlanningCard, ExportsPage } from "./planning.js";
 import { InstallCard, InstallPage, Offline, OfflineBar } from "./install.js";
 import {
@@ -3296,7 +3296,8 @@ function No() {
     <label class="lbl">Nom de l'établissement</label><input class="input strong" value=${e.estName} onInput=${r("estName")} placeholder="Le Comptoir" />
     <label class="lbl">Adresse</label><input class="input" value=${e.address} onInput=${r("address")} placeholder="Rue, ville" autocomplete="street-address" />
     <${WorkCountry} value=${e.work_country} onChange=${(c) => n({ ...e, work_country: c })} />
-    <${Be} hint="Vous pourrez inviter votre équipe juste après."><button class="btn brand block big" disabled=${i || !e.name.trim() || !e.estName.trim() || !e.address.trim() || !e.work_country}
+    <${Terms} value=${!!e.terms} onChange=${(c) => n({ ...e, terms: c })} />
+    <${Be} hint="Vous pourrez inviter votre équipe juste après."><button class="btn brand block big" disabled=${i || !e.name.trim() || !e.estName.trim() || !e.address.trim() || !e.work_country || !termsOk(e.terms)}
       onClick=${async () => {
         (await s(() => W("/setup", e))) && (await ot(), he("/"));
       }}>Créer mon établissement</button><//>
@@ -3477,6 +3478,7 @@ function qd() {
         }}><${N} n="swap" /><div class="grow"><div class="t">Passer à ${T.name}</div><div class="s">${ht[T.role]}</div></div></button>`,
         )}
       ${t.member.role !== "extra" && _`<a class="row" href="#/creer"><${N} n="plus" /><div class="grow t">Créer un autre établissement</div></a>`}
+      <a class="row" href="/mentions-legales" target="_blank" rel="noopener"><${N} n="file" /><div class="grow t">Informations légales</div></a>
       <button class="row" style=${`${Ur};border-bottom:0;color:var(--red)`} onClick=${f}><${N} n="logout" /><div class="grow t">Se déconnecter</div></button>
     </div>`;
 }
