@@ -771,6 +771,8 @@ function fc(t) {
       service: s ? serviceFor(n) : null,
       shift: n.shift || null,
       login: process.env.TWILIO_SID ? "sms" : "email",
+      google: !1, // connexion Google et liste des contacts : version PHP seulement
+      admin: !1,
       memberships: r,
       unread: o ? O("SELECT COUNT(*) n FROM notifications WHERE member_id = ? AND read = 0", o.id).n : 0,
       vapid: er,

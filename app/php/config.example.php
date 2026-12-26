@@ -15,6 +15,14 @@ return [
   // Codes de connexion par e-mail, envoyés par l'hébergement OVH (gratuit). Vide : noreply@votre-domaine
   'MAIL_FROM' => '',
 
+  // Bouton « Continuer avec Google », gratuit : console.cloud.google.com > Google Auth Platform > Clients (application Web)
+  // URI de redirection à déclarer chez Google : https://app.rushly.ch/api/auth/google/callback
+  'GOOGLE_CLIENT_ID' => '',         // ….apps.googleusercontent.com
+  'GOOGLE_CLIENT_SECRET' => '',
+
+  // Qui peut voir et exporter les adresses e-mail recueillies (Profil > E-mails recueillis)
+  'ADMIN_EMAILS' => [],
+
   // Codes par SMS (Twilio), facultatif et payant. Une fois rempli, l'application demande le numéro au lieu de l'e-mail
   'TWILIO_SID' => '',
   'TWILIO_TOKEN' => '',

@@ -82,3 +82,5 @@ CREATE TABLE IF NOT EXISTS awards (est_id INT, month VARCHAR(7), member_id INT, 
 CREATE TABLE IF NOT EXISTS throttle (k VARCHAR(128), at BIGINT, KEY (k, at));
 CREATE TABLE IF NOT EXISTS pin_fails (member_id INT PRIMARY KEY, n INT DEFAULT 0, until BIGINT DEFAULT 0);
 CREATE TABLE IF NOT EXISTS kv (k VARCHAR(64) PRIMARY KEY, v TEXT);
+-- Adresses e-mail recueillies à la connexion et à l'inscription
+CREATE TABLE IF NOT EXISTS contacts (email VARCHAR(128) PRIMARY KEY, source VARCHAR(16), first_at BIGINT, last_at BIGINT, verified_at BIGINT);

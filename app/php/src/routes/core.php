@@ -42,6 +42,8 @@ function routes_core(App $app): void {
       'service' => $s ? serviceFor($req) : null,
       'shift' => $req->shift,
       'login' => config('TWILIO_SID') ? 'sms' : 'email',
+      'google' => !!config('GOOGLE_CLIENT_ID'),
+      'admin' => isAdmin($req->user),
       'memberships' => $memberships,
       'unread' => $o ? get('SELECT COUNT(*) n FROM notifications WHERE member_id = ? AND `read` = 0', $o['id'])['n'] : 0,
       'vapid' => VAPID_PUBLIC(),
@@ -53,6 +55,7 @@ function routes_core(App $app): void {
   $app->post('/api/auth/send', function (Req $req, Res $res) {
     throttleIp($req);
     $phone = loginId($req);
+    keepContact($phone, s(body($req, 'source')));
     $r = get('SELECT * FROM sms_codes WHERE phone = ?', $phone);
     if ($r && now() - $r['sent_at'] < 30000) fail(429, 'Attendez 30 secondes avant de redemander un code');
     $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
@@ -69,10 +72,7 @@ function routes_core(App $app): void {
     seedFreeAccounts();
     $u = get('SELECT * FROM users WHERE phone = ?', $id);
     if (!password_verify(s(body($req, 'password')), $u['pass_hash'] ?? '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG') || !$u || !$u['pass_hash']) fail(400, 'Identifiant ou mot de passe incorrect');
-    $est = get('SELECT est_id FROM members WHERE user_id = ? AND active = 1 ORDER BY id LIMIT 1', $u['id'])['est_id'] ?? null;
-    endSession($req, $res);
-    startSession($res, $u['id'], $est);
-    $res->json(['ok' => true, 'needsSetup' => !$est, 'needsName' => !$u['name']]);
+    $res->json(openAccount($req, $res, $u));
   });
   $app->post('/api/me/password', function (Req $req, Res $res) {
     if (!$req->user || $req->tablet) fail(401, 'Connexion requise');
@@ -90,6 +90,7 @@ function routes_core(App $app): void {
       fail(400, 'Code incorrect');
     }
     run('DELETE FROM sms_codes WHERE phone = ?', $phone);
+    keepContact($phone, s(body($req, 'source')), true);
     $u = get('SELECT * FROM users WHERE phone = ?', $phone);
     if ($u) {
       if (truthy(body($req, 'name')) && !$u['name']) run('UPDATE users SET name = ? WHERE id = ?', slice(trim(s(body($req, 'name'))), 60), $u['id']);
@@ -103,11 +104,10 @@ function routes_core(App $app): void {
     if ($inv) {
       joinWith($inv, $u['id']);
       $est = $inv['est_id'];
-    } else $est = get('SELECT est_id FROM members WHERE user_id = ? AND active = 1 ORDER BY id LIMIT 1', $u['id'])['est_id'] ?? null;
-    endSession($req, $res);
-    startSession($res, $u['id'], $est);
+    }
+    $r = openAccount($req, $res, $u, $est);
     if (!empty($new)) welcome($phone, $u['name']);
-    $res->json(['ok' => true, 'needsSetup' => !$est, 'needsName' => !get('SELECT name FROM users WHERE id = ?', $u['id'])['name']]);
+    $res->json($r);
   });
 
   // Déjà connecté : rejoindre une équipe avec son lien, sans nouveau code

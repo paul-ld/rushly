@@ -1,6 +1,6 @@
 // Rushly : application (Preact + htm intégrés).
 // Fichier reconstruit depuis la version compilée : les noms courts viennent de la minification.
-import { InstallStep, Login, SignUp, Join, StartCard, PhoneInput, defaultCountry, fullPhone, phoneOk, emailOk, cleanEmail, Billing, PasswordCard } from "./signup.js";
+import { InstallStep, Login, SignUp, Join, StartCard, PhoneInput, defaultCountry, fullPhone, phoneOk, emailOk, cleanEmail, Billing, PasswordCard, ContactsPage } from "./signup.js";
 import { PlanningPage, PlanningCard, ExportsPage } from "./planning.js";
 import { InstallCard, InstallPage, Offline, OfflineBar } from "./install.js";
 import {
@@ -3414,6 +3414,7 @@ function qd() {
       ${t.est.settings.points_enabled && ["employee", "extra"].includes(t.member.role) && _`<a class="row" href="#/classement"><${N} n="trophy" /><div class="grow t">Points et classement</div><${N} n="chev" /></a>`}
     </div>`
     }
+    ${t.admin && _`<div class="card flush"><a class="row" href="#/contacts"><${N} n="users" /><div class="grow t">E-mails recueillis</div><${N} n="chev" /></a></div>`}
     <div class="card" style=${u && !t.user.name ? "border:2px solid var(--brand)" : ""}><label class="lbl" style="margin-top:0">Prénom et nom</label>
       <div style="display:flex;gap:8px"><input class="input" value=${s} onInput=${(T) => r(T.target.value)} autocomplete="name" />
         <button class="btn dark" disabled=${l || !s.trim() || s === t.user.name} onClick=${async () => {
@@ -3794,12 +3795,12 @@ const TITLES = {
   "/historique": "Historique", "/hygiene": "Hygiène HACCP", "/reception": "Réception de marchandises", "/depointages": "Dépointages à valider", "/heures": "Heures de l'équipe",
   "/planning": "Planning", "/exports": "Exports", "/bienvenue": "Installer l'application", "/installer": "Installer l'application", "/mes-heures": "Mes heures", "/conges": "Congés", "/classement": "Points et classement", "/equipe": "Équipe", "/extras": "Extras", "/extras/dispo": "Demander un extra",
   "/extras/demande": "Demande d'extra", "/messages": "Messages", "/demandes": "Demandes de mission", "/missions": "Mes missions", "/documents": "Mes documents", "/menu": "Menu",
-  "/moi": "Mon profil", "/notifications": "Notifications", "/reglages": "Réglages", "/abonnement": "Abonnement", "/creer": "Créer un établissement",
+  "/moi": "Mon profil", "/notifications": "Notifications", "/reglages": "Réglages", "/abonnement": "Abonnement", "/creer": "Créer un établissement", "/contacts": "E-mails recueillis",
   "/inscription": "Créer un compte", "/connexion": "Connexion", "/rejoindre": "Rejoindre une équipe",
 };
 const SIGNUP_TITLES = {
   gerant: "Compte gérant", manager: "Compte manager", employe: "Compte employé", extra: "Compte extra",
-  equipe: "Rejoindre une équipe", tarif: "Choisir une offre", etablissement: "Créer un établissement", telephone: "Recevoir mon code",
+  equipe: "Rejoindre une équipe", tarif: "Choisir une offre", etablissement: "Créer un établissement",
 };
 function pageTitle(path, me) {
   let p = path.split("?")[0].split("/").filter(Boolean);
@@ -3949,6 +3950,7 @@ const SERVICE_SCREENS = ["/taches", "/checklist/", "/incidents", "/passation", "
     ["/documents", Kd],
     ["/menu", Jd],
     ["/moi", qd],
+    ["/contacts", ContactsPage],
     ["/notifications", Zd],
     ["/reglages", eu],
     ["/abonnement", Ao],
