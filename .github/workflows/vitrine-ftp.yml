@@ -1,0 +1,44 @@
+# Envoie la page de présentation (rushly.ch) vers le dossier « rushly-site » de l'hébergement OVH, par FTP chiffré.
+# N'écrit que dans rushly-site et n'efface aucun fichier sur le serveur.
+# Secret requis (Settings > Secrets and variables > Actions) : OVH_FTP_PASSWORD
+name: Vitrine (rushly.ch)
+
+on:
+  push:
+    branches: [main]
+    paths: ["index.html", "img/**", "fonts/**", "robots.txt", "sitemap.xml", ".github/workflows/vitrine-ftp.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vitrine-ftp
+  cancel-in-progress: false
+
+jobs:
+  envoyer:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Préparer les fichiers publics
+        run: |
+          mkdir site
+          cp -r index.html robots.txt sitemap.xml img fonts site/
+          printf 'RewriteEngine On\nRewriteCond %%{HTTPS} !=on\nRewriteRule ^ https://%%{HTTP_HOST}%%{REQUEST_URI} [L,R=301]\n' > site/.htaccess
+      - name: Envoyer vers OVH
+        env:
+          LFTP_PASSWORD: ${{ secrets.OVH_FTP_PASSWORD }}
+        run: |
+          if [ -z "$LFTP_PASSWORD" ]; then echo "Secret OVH_FTP_PASSWORD manquant" >&2; exit 1; fi
+          sudo apt-get update -q && sudo apt-get install -y -q lftp >/dev/null
+          lftp -c '
+            set cmd:fail-exit true;
+            set ftp:ssl-force true;
+            set ftp:ssl-protect-data true;
+            set ssl:verify-certificate true;
+            open --user rushlys --env-password ftp://ftp.cluster130.hosting.ovh.net;
+            mkdir -p -f rushly-site;
+            mirror --reverse --verbose site rushly-site
+          '
