@@ -12,6 +12,7 @@ require __DIR__ . '/routes/extras.php';
 require __DIR__ . '/routes/features.php';
 require __DIR__ . '/routes/planning.php';
 require __DIR__ . '/routes/account.php';
+require __DIR__ . '/legal.php';
 
 date_default_timezone_set(config('TIMEZONE', 'Europe/Zurich'));
 
@@ -44,6 +45,7 @@ function lazy_tick(bool $force = false): bool {
     seedFreeAccounts();
     tick($t);
     purgeContacts($t);
+    purgeEstablishments($t);
     push_flush();
     return true;
   } finally {
@@ -84,7 +86,8 @@ function handle_request(): void {
       if (authenticate($req, $res) && !build_app()->dispatch($req, $res) && str_starts_with($path, '/api'))
         $res->status(404)->json(['error' => 'Route inconnue']);
       if (!$res->sent) $res->status(404)->send('Not found');
-    } else {
+    } elseif ($slug = legalSlug($path)) legalPage($res, $slug);
+    else {
       // index.html : à la racine du site en ligne, dans app/public en développement
       foreach ([dirname(__DIR__) . '/index.html', dirname(__DIR__, 2) . '/public/index.html'] as $f) if (is_file($f)) break;
       $res->set('Cache-Control', 'no-cache')->send(page_html((string) file_get_contents($f), $path));

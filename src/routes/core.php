@@ -38,7 +38,8 @@ function routes_core(App $app): void {
       'tablet' => $req->tablet,
       'member' => $o ? ['id' => $o['id'], 'role' => $o['role'], 'post' => $o['post'], 'name' => $o['name'], 'has_pin' => !!$o['pin_hash']] : null,
       'est' => $s ? ['id' => $s['id'], 'name' => $s['name'], 'address' => $s['address'], 'plan' => effectivePlan($s), 'country' => $s['country'], 'wanted_plan' => $s['plan'], 'wanted_period' => $s['wanted_period'], 'sub_status' => $s['sub_status'],
-        'trial_ends' => $s['trial_ends'], 'settings' => settingsOf($s), 'geo_required' => $s['geo_required'], 'has_geo' => $s['lat'] !== null] : null,
+        'trial_ends' => $s['trial_ends'], 'settings' => settingsOf($s), 'geo_required' => $s['geo_required'], 'has_geo' => $s['lat'] !== null,
+        'terms_at' => $s['terms_at'], 'delete_at' => deletionDate($s)] : null,
       'service' => $s ? serviceFor($req) : null,
       'shift' => $req->shift,
       'login' => config('TWILIO_SID') ? 'sms' : 'email',
@@ -49,6 +50,7 @@ function routes_core(App $app): void {
       'vapid' => VAPID_PUBLIC(),
       'billing' => !!config('WHOP_API_KEY'),
       'contact' => config('CONTACT_EMAIL'),
+      'legal' => legalReady() ? config('LEGAL')['DATE'] : null, // conditions publiées : il faut les accepter
     ]);
   });
 
@@ -132,6 +134,7 @@ function routes_core(App $app): void {
     $address = trim(s(body($req, 'address')));
     $work = s(body($req, 'work_country'));
     if (!$address || !isset(WEEK_HOURS[$work])) fail(400, "Adresse et pays de l'établissement obligatoires");
+    if (legalReady() && body($req, 'terms') !== true) fail(400, 'Acceptez les conditions générales pour continuer');
     $id = tx(function () use ($req, $estName, $name, $address, $work) {
       run('UPDATE users SET name = ? WHERE id = ?', slice($name, 60), $req->user['id']);
       $id = run('INSERT INTO establishments (name, address, settings, plan, sub_status, trial_ends, created_at, wanted_period, country) VALUES (?,?,?,?,?,?,?,?,?)',
@@ -140,6 +143,7 @@ function routes_core(App $app): void {
         isFree($req->user['phone']) ? 'free' : 'unpaid', null, now(), body($req, 'period') === 'year' ? 'year' : 'month', body($req, 'country') === 'FR' ? 'FR' : 'CH')['lastInsertRowid'];
       run('INSERT INTO members (est_id, user_id, role, post, created_at) VALUES (?,?,?,?,?)', $id, $req->user['id'], 'owner', '', now());
       starterKit($id);
+      if (legalReady()) acceptTerms($id, $req->user['id']);
       return $id;
     });
     run('UPDATE sessions SET est_id = ? WHERE token = ?', $id, $req->sid);
@@ -334,6 +338,11 @@ function routes_core(App $app): void {
     $country = $c['country'] === 'FR' ? 'FR' : 'CH'; // fixé à la création, jamais choisi au paiement
     $variant = (config('WHOP_PLANS', []) ?: [])[$country . '_' . ($plan === 'pro' ? 'SERVICE' : 'ESSENTIEL') . ($period === 'year' ? '_AN' : '_MOIS')] ?? '';
     if (!config('WHOP_API_KEY') || !$variant) fail(503, 'Le paiement en ligne sera bientôt disponible');
+    // Établissement créé avant la publication des conditions
+    if (legalReady() && !$c['terms_at']) {
+      if (body($req, 'terms') !== true) fail(400, 'Acceptez les conditions générales pour continuer');
+      acceptTerms($c['id'], $req->user['id']);
+    }
     run('UPDATE establishments SET plan = ?, wanted_period = ? WHERE id = ?', $plan, $period, $c['id']);
     $ch = curl_init(rtrim((string) config('WHOP_API', 'https://api.whop.com/api/v1'), '/') . '/checkout_configurations');
     curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20,
@@ -364,10 +373,10 @@ function routes_core(App $app): void {
     $e = json_decode($body, true) ?: []; $d = $e['data'] ?? []; $m = $d['metadata'] ?? []; $type = $e['type'] ?? '';
     if ($type === 'membership.activated' && isset($m['est_id'])) {
       $manage = (string) ($d['manage_url'] ?? '');
-      run("UPDATE establishments SET whop_membership = ?, whop_url = ?, plan = ?, sub_status = 'active' WHERE id = ? AND sub_status <> 'free'",
+      run("UPDATE establishments SET whop_membership = ?, whop_url = ?, plan = ?, sub_status = 'active', ended_at = NULL, purge_warned_at = NULL WHERE id = ? AND sub_status <> 'free'",
         s($d['id'] ?? ''), str_starts_with($manage, 'https://') ? $manage : null, ($m['plan'] ?? '') === 'essentiel' ? 'essentiel' : 'pro', idnum($m['est_id']));
     } elseif ($type === 'membership.deactivated' && !empty($d['id']))
-      run("UPDATE establishments SET sub_status = 'canceled' WHERE whop_membership = ? AND sub_status = 'active'", s($d['id']));
+      run("UPDATE establishments SET sub_status = 'canceled', ended_at = ?, purge_warned_at = NULL WHERE whop_membership = ? AND sub_status = 'active'", now(), s($d['id']));
     $res->json(['received' => true]);
   });
 }
