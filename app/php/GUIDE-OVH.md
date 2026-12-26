@@ -195,7 +195,19 @@ Une modification fusionnée dans `main` est testée par GitHub Actions, puis pub
 
 ## Bon à savoir
 
-- **Site de présentation** : il reste sur GitHub Pages (`index.html`).
+- **Site de présentation** : `https://rushly.ch` est relié à la branche `main`. Après une fusion qui touche `index.html`, faites aussi
+  **Déployer Git** sur la ligne `rushly.ch`. C'est cette adresse que Google référence (`robots.txt`, `sitemap.xml` à la racine).
+
+## Connexion Google (facultatif, gratuit)
+
+1. [console.cloud.google.com](https://console.cloud.google.com) → **Google Auth Platform** : application « Rushly », audience **Externe**, puis **Publier l'application**.
+2. **Clients → Créer un client → Application Web**. URI de redirection autorisé, à l'identique : `https://app.rushly.ch/api/auth/google/callback`.
+3. Dans `rushly-data/config.php`, remplissez `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET`. Le bouton « Continuer avec Google » apparaît aussitôt.
+
+## Adresses e-mail recueillies
+
+Chaque adresse saisie est gardée, même si l'inscription n'est pas terminée. Ajoutez la vôtre dans `config.php` :
+`'ADMIN_EMAILS' => ['vous@exemple.ch']`, puis ouvrez **Mon profil → E-mails recueillis** (liste, export Excel, effacement).
 - **Ce qui est moins précis que sur un serveur Node** : sans visite pendant la nuit, le rappel « Pensez à pointer
   votre départ » (30 min après le service), l'alerte au manager (60 min) et l'envoi d'une demande d'extras à tout
   le vivier après le délai des favoris peuvent partir jusqu'à **1 heure** plus tard. En journée, dès que quelqu'un

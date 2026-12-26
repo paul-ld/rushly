@@ -14,7 +14,7 @@ const app = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const data = fs.mkdtempSync(path.join(os.tmpdir(), "rushly-php-"));
 const DB = "rushly_test", PORT = 8192, WH = "ws_test";
 const FREE = execFileSync("php", ["-r", "echo password_hash('motdepasse-test', PASSWORD_BCRYPT);"]).toString();
-fs.writeFileSync(path.join(data, "config.php"), `<?php return ['DB_HOST' => '127.0.0.1', 'DB_NAME' => '${DB}', 'DB_USER' => 'rushly', 'DB_PASS' => 'rushly', 'WHOP_WEBHOOK_SECRET' => '${WH}', 'WHOP_API_KEY' => 'cle', 'WHOP_COMPANY_ID' => 'biz_1', 'WHOP_PROMO_MULTI' => 'MULTI20', 'WHOP_API' => 'http://127.0.0.1:${PORT + 1}', 'WHOP_PLANS' => ['CH_ESSENTIEL_MOIS' => 'plan_a', 'FR_SERVICE_AN' => 'plan_b'], 'FREE_ACCOUNTS' => ['Gratuit@Exemple.ch' => '${FREE}'], 'APP_URL' => 'https://app.rushly.test'];`);
+fs.writeFileSync(path.join(data, "config.php"), `<?php return ['DB_HOST' => '127.0.0.1', 'DB_NAME' => '${DB}', 'DB_USER' => 'rushly', 'DB_PASS' => 'rushly', 'WHOP_WEBHOOK_SECRET' => '${WH}', 'WHOP_API_KEY' => 'cle', 'WHOP_COMPANY_ID' => 'biz_1', 'WHOP_PROMO_MULTI' => 'MULTI20', 'WHOP_API' => 'http://127.0.0.1:${PORT + 1}', 'WHOP_PLANS' => ['CH_ESSENTIEL_MOIS' => 'plan_a', 'FR_SERVICE_AN' => 'plan_b'], 'GOOGLE_CLIENT_ID' => 'client.test', 'GOOGLE_CLIENT_SECRET' => 'secret-g', 'GOOGLE_TOKEN_URL' => 'http://127.0.0.1:${PORT + 2}/token', 'ADMIN_EMAILS' => ['Patron@gmail.com'], 'FREE_ACCOUNTS' => ['Gratuit@Exemple.ch' => '${FREE}'], 'APP_URL' => 'https://app.rushly.test'];`);
 execFileSync("mysql", ["-h127.0.0.1", "-urushly", "-prushly", "-e", `DROP DATABASE IF EXISTS ${DB}; CREATE DATABASE ${DB} CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;`]);
 const env = { ...process.env, RUSHLY_DATA: data, RUSHLY_MAIL_FROM: "log" };
 const srv = spawn("php", ["-S", `127.0.0.1:${PORT}`, "php/dev-router.php"], { cwd: app, env, stdio: "ignore" });
@@ -24,7 +24,7 @@ await new Promise((r) => setTimeout(r, 800));
 let cookie = "";
 async function api(method, url, body, headers = {}) {
   const r = await fetch(`http://127.0.0.1:${PORT}${url}`, {
-    method, headers: { "X-Rush": "1", Cookie: cookie, ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...headers },
+    method, redirect: "manual", headers: { "X-Rush": "1", Cookie: cookie, ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...headers },
     body: typeof body === "string" ? body : body !== undefined ? JSON.stringify(body) : undefined,
   });
   const all = r.headers.getSetCookie();
@@ -61,6 +61,57 @@ assert.equal(r.json.member.role, "owner"); assert.equal(r.json.est.name, "Chez P
 assert.equal(r.json.est.plan, null); assert.equal(r.json.est.sub_status, "unpaid");
 r = await api("GET", "/api/home"); assert.equal(r.status, 402);
 ok("création de l'établissement, fermé tant qu'il n'est pas payé");
+
+// Connexion Google (faux serveur de jetons) et adresses recueillies
+{
+  const before = cookie;
+  const wipe = () => execFileSync("mysql", ["-h127.0.0.1", "-urushly", "-prushly", DB, "-e", "DELETE FROM throttle"]);
+  wipe();
+  let claims = {}, asked;
+  const google = http.createServer((q, a) => { let b = ""; q.on("data", (d) => (b += d)).on("end", () => {
+    asked = new URLSearchParams(b);
+    a.setHeader("Content-Type", "application/json");
+    a.end(JSON.stringify({ id_token: "x." + Buffer.from(JSON.stringify(claims)).toString("base64url") + ".y" }));
+  }); }).listen(PORT + 2, "127.0.0.1");
+  const base = { iss: "https://accounts.google.com", aud: "client.test", exp: Math.floor(Date.now() / 1000) + 3600, email_verified: true };
+  const login = async (c, { next = "/inscription/gerant?offre=pro", state, nonce } = {}) => {
+    cookie = "";
+    const a = await api("GET", "/api/auth/google?next=" + encodeURIComponent(next));
+    assert.equal(a.status, 302);
+    const u = new URL(a.headers.get("location"));
+    assert.equal(u.origin + u.pathname, "https://accounts.google.com/o/oauth2/v2/auth"); assert.equal(u.searchParams.get("redirect_uri"), "https://app.rushly.test/api/auth/google/callback");
+    claims = { ...base, nonce: nonce || u.searchParams.get("nonce"), ...c };
+    return api("GET", `/api/auth/google/callback?code=abc&state=${state || u.searchParams.get("state")}`);
+  };
+  const me = async () => (await api("GET", "/api/me")).json;
+  let g = await login({ sub: "1", email: "Patron@gmail.com", name: "Paul Patron" });
+  assert.equal(g.status, 302); assert.equal(g.headers.get("location"), "/#/inscription/gerant?offre=pro");
+  assert.match(g.setCookie, /HttpOnly/i); assert.equal(asked.get("client_secret"), "secret-g");
+  let m = await me(); assert.equal(m.user.phone, "patron@gmail.com"); assert.equal(m.user.name, "Paul Patron"); assert.equal(m.admin, true); assert.equal(m.google, true);
+  const admin = cookie, id = m.user.id;
+  await login({ sub: "1", email: "patron@gmail.com" }); assert.equal((await me()).user.id, id);
+  for (const [c, o] of [[{ aud: "autre" }], [{ iss: "https://pirate.test" }], [{ exp: 1 }], [{ email_verified: false }], [{}, { state: "faux" }], [{}, { nonce: "faux" }]]) {
+    g = await login({ sub: "9", email: "x@gmail.com", ...c }, o);
+    assert.equal(g.headers.get("location"), "/#/connexion?google=erreur"); assert.equal((await me()).user, null);
+  }
+  for (const next of ["//pirate.test", "https://pirate.test", "/x\r\ny"]) assert.equal((await login({ sub: "1", email: "patron@gmail.com" }, { next })).headers.get("location"), "/#/");
+  g = await login({ sub: "2", email: "gratuit@exemple.ch" }); // compte existant, adresse que Google ne garantit pas
+  assert.equal(g.headers.get("location"), "/#/connexion?google=code"); assert.equal((await me()).user, null);
+  ok("Google : compte créé puis retrouvé, jetons et redirections piégés refusés");
+
+  cookie = "";
+  await api("POST", "/api/auth/send", { email: "Curieux@Exemple.ch", source: "inscription" });
+  assert.equal((await api("GET", "/api/contacts")).status, 403); assert.equal((await api("GET", "/api/contacts/export.csv")).status, 403);
+  cookie = admin;
+  let l = (await api("GET", "/api/contacts")).json;
+  const c = l.find((x) => x.email === "curieux@exemple.ch");
+  assert.equal(c.source, "inscription"); assert.equal(c.verified_at, null); assert.ok(l.find((x) => x.email === "patron@gmail.com").verified_at);
+  assert.match((await api("GET", "/api/contacts/export.csv")).raw, /"curieux@exemple\.ch".*;non/);
+  assert.equal((await api("POST", "/api/contacts/delete", { email: c.email })).status, 200);
+  assert.ok(!(await api("GET", "/api/contacts")).json.some((x) => x.email === c.email));
+  ok("e-mails recueillis avant la fin de l'inscription, visibles par l'administrateur seulement");
+  google.close(); wipe(); cookie = before;
+}
 
 // Paiement Whop : page de paiement, puis webhook signé
 const est = (await api("GET", "/api/me")).json.est.id;

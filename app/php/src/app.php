@@ -11,6 +11,7 @@ require __DIR__ . '/routes/service.php';
 require __DIR__ . '/routes/extras.php';
 require __DIR__ . '/routes/features.php';
 require __DIR__ . '/routes/planning.php';
+require __DIR__ . '/routes/account.php';
 
 date_default_timezone_set(config('TIMEZONE', 'Europe/Zurich'));
 
@@ -26,7 +27,7 @@ function page_html(string $html, string $path): string {
 }
 function build_app(): App {
   $app = new App();
-  routes_core($app); routes_service($app); routes_extras($app); routes_features($app); routes_planning($app);
+  routes_core($app); routes_service($app); routes_extras($app); routes_features($app); routes_planning($app); routes_account($app);
   return $app;
 }
 
@@ -42,6 +43,7 @@ function lazy_tick(bool $force = false): bool {
     run("REPLACE INTO kv (k, v) VALUES ('tick_at', ?)", (string) $t);
     seedFreeAccounts();
     tick($t);
+    purgeContacts($t);
     push_flush();
     return true;
   } finally {

@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 OUT="${1:-dist-ovh}"
 node build.mjs
 rm -rf "$OUT" && mkdir -p "$OUT"
-cp public/index.html public/app.js public/style.css public/sw.js public/manifest.webmanifest public/icon.svg public/icon-192.png public/icon-512.png public/robots.txt public/sitemap.xml "$OUT/"
+cp public/index.html public/app.js public/style.css public/sw.js public/manifest.webmanifest public/icon.svg public/icon-192.png public/icon-512.png public/robots.txt public/confidentialite.html public/sitemap.xml "$OUT/"
 # Nouvelle adresse à chaque version : le navigateur ne garde pas l'ancienne application en mémoire
 for f in app.js style.css; do sed -i "s#\"/$f\"#\"/$f?v=$(sha1sum "$OUT/$f" | cut -c1-10)\"#" "$OUT/index.html"; done
 cp php/public/index.php php/public/verif.php php/public/.htaccess php/public/.user.ini php/public/.ovhconfig "$OUT/"

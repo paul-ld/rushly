@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /app/
+
+Sitemap: https://rushly.ch/sitemap.xml

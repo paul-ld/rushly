@@ -1,8 +1,8 @@
-// Rushly : connexion, création de compte (rôle → équipe ou établissement → téléphone) et premiers pas.
+// Rushly : connexion, création de compte (e-mail → rôle → équipe ou établissement) et premiers pas.
 import { InstallCard, isInstalled, canInstall, useInstall, guides } from "./install.js";
 import {
   html, useState, useEffect, useRef, useApi, useAction, post, toast, go, Icon, Loading, store, Sheet, Segmented, getQuery, refreshMe,
-  ROLE_LABELS, enableNotifications, isManager,
+  ROLE_LABELS, enableNotifications, isManager, Header,
 } from "./app.js";
 
 /* ---------------------------------------------------------------- Téléphone : pays avec drapeau
@@ -63,8 +63,13 @@ function AutoInput(props) {
 export const byEmail = () => store.me?.login === "email" && !getQuery().get("tel");
 export const cleanEmail = (v) => v.trim().toLowerCase();
 export const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(cleanEmail(v));
-function PhoneAndCode({ invite, name, onDone, footer, password }) {
-  const [mail, setMail] = useState(byEmail);
+// Bouton Google : la page part chez Google, puis revient sur next, connectée
+const GoogleButton = ({ next }) => html`<a class="btn block big google" href=${`/api/auth/google?next=${encodeURIComponent(next)}`}>
+    <svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true"><path fill="#4285F4" d="M46.1 24.6c0-1.600-.1-3.100-.4-4.600H24v8.700h12.400a10.600 10.600 0 0 1-4.600 7v5.700h7.400c4.400-4 6.900-10 6.900-16.800z"/><path fill="#34A853" d="M24 47c6.200 0 11.500-2.100 15.200-5.600l-7.400-5.700c-2.100 1.400-4.700 2.200-7.800 2.200-6 0-11.100-4.100-12.900-9.500H3.500v5.900A23 23 0 0 0 24 47z"/><path fill="#FBBC05" d="M11.100 28.400a13.800 13.800 0 0 1 0-8.800v-5.900H3.500a23 23 0 0 0 0 20.600z"/><path fill="#EA4335" d="M24 10.100c3.400 0 6.400 1.200 8.800 3.400l6.500-6.500A23 23 0 0 0 3.500 13.700l7.600 5.900c1.800-5.400 6.900-9.500 12.900-9.500z"/></svg>
+    Continuer avec Google</a><div class="or">ou</div>`;
+// source : d'où vient l'adresse (inscription, invitation, connexion). À l'inscription, l'e-mail est toujours demandé.
+function PhoneAndCode({ invite, name, onDone, footer, password, source = "connexion", next = "/" }) {
+  const [mail, setMail] = useState(source === "inscription" || byEmail);
   const [country, setCountry] = useState(defaultCountry);
   const [value, setValue] = useState("");
   const [sent, setSent] = useState("");
@@ -75,14 +80,14 @@ function PhoneAndCode({ invite, name, onDone, footer, password }) {
   const id = (v) => (v.includes("@") ? { email: v } : { phone: v });
   const send = async (e) => {
     e?.preventDefault();
-    const r = await run(() => post("/auth/send", id(phone)));
+    const r = await run(() => post("/auth/send", { ...id(phone), source }));
     if (!r) return;
     setSent(phone);
     if (r.devCode) (setCode(r.devCode), toast(`Mode test : code ${r.devCode}`));
   };
   const verify = async (e) => {
     e.preventDefault();
-    await run(async () => onDone(await post("/auth/verify", { ...id(sent), code, invite, name: name || undefined })));
+    await run(async () => onDone(await post("/auth/verify", { ...id(sent), code, source, invite, name: name || undefined })));
   };
   const [pass, setPass] = useState(null); // null : connexion par code
   if (pass !== null)
@@ -94,13 +99,13 @@ function PhoneAndCode({ invite, name, onDone, footer, password }) {
       <button class="btn brand block big" style="margin-top:20px" disabled=${busy || !valid || !pass}>Se connecter</button>
       <button type="button" class="link linkbtn" onClick=${() => setPass(null)}>Recevoir plutôt un code</button></form>`;
   if (!sent)
-    return html`<form onSubmit=${send}><label class="lbl">${mail ? "Adresse e-mail" : "Numéro de téléphone"}</label>
+    return html`${store.me.google && html`<${GoogleButton} next=${next} />`}<form onSubmit=${send}><label class="lbl">${mail ? "Adresse e-mail" : "Numéro de téléphone"}</label>
       ${mail ? html`<input class="input strong" type="email" autocomplete="email" autocapitalize="off" spellcheck="false" aria-label="Adresse e-mail" placeholder="prenom@exemple.ch" value=${value} onInput=${(e) => setValue(e.target.value)} />`
         : html`<${PhoneInput} value=${value} onChange=${setValue} country=${country} onCountry=${setCountry} />`}
       <button class="btn brand block big" style="margin-top:20px" disabled=${busy || !valid || name === ""}>${mail ? "Recevoir un code par e-mail" : "Recevoir un code par SMS"}</button>
-      ${store.me.login === "sms" && html`<button type="button" class="link linkbtn" onClick=${() => (setMail(!mail), setValue(""))}>${mail ? "Utiliser mon numéro de téléphone" : "Utiliser mon adresse e-mail"}</button>`}
+      ${store.me.login === "sms" && source !== "inscription" && html`<button type="button" class="link linkbtn" onClick=${() => (setMail(!mail), setValue(""))}>${mail ? "Utiliser mon numéro de téléphone" : "Utiliser mon adresse e-mail"}</button>`}
       ${password && mail && html`<button type="button" class="link linkbtn" onClick=${() => setPass("")}>Se connecter avec un mot de passe</button>`}
-      <div class="s" style="margin-top:14px">${mail ? "Votre adresse" : "Votre numéro"} sert uniquement à vous connecter. Aucun mot de passe obligatoire.</div>${footer}</form>`;
+      <div class="s" style="margin-top:14px">${mail ? "Votre adresse" : "Votre numéro"} sert à votre compte et à vous recontacter au sujet de votre inscription. <a class="link" href="/confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></div>${footer}</form>`;
   return html`<form onSubmit=${verify}><label class="lbl">Code reçu ${sent.includes("@") ? "à" : "au"} ${sent}</label>
       <${AutoInput} class="input strong code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Code à 6 chiffres" value=${code} onInput=${(e) => setCode(e.target.value.replace(/\D/g, ""))} />
       ${sent.includes("@") && html`<div class="s" style="margin-top:8px">Rien reçu ? Regardez aussi dans les courriers indésirables.</div>`}
@@ -110,6 +115,10 @@ function PhoneAndCode({ invite, name, onDone, footer, password }) {
 }
 
 export function Login() {
+  useEffect(() => {
+    const g = getQuery().get("google");
+    if (g) toast(g === "code" ? "Vous avez déjà un compte : recevez un code pour vous connecter" : "La connexion avec Google n'a pas abouti, réessayez ou recevez un code");
+  }, []);
   return html`<div class="app nonav"><div style="margin:40px 0 28px"><div class="kicker" style="font-size:15px">Rushly</div><h1>Connexion</h1>
       <div class="sub">Le service, sans papier ni groupe WhatsApp.</div></div>
     <${PhoneAndCode} password onDone=${async (r) => {
@@ -169,39 +178,28 @@ function Page({ step, of, title, sub, back, children }) {
 const Choice = ({ icon, t, s, onClick }) => html`<button class="card choice" onClick=${onClick}><div class="tile brand"><${Icon} n=${icon} /></div><div class="grow"><div class="t">${t}</div><div class="s">${s}</div></div><${Icon} n="chev" /></button>`;
 const Field = ({ label, value, onInput, ...rest }) => html`<label class="lbl">${label}</label><input class="input" aria-label=${label} value=${value} onInput=${(e) => onInput(e.target.value)} ...${rest} />`;
 
-// path : /inscription[/rôle[/equipe|tarif|etablissement|telephone]]
+// path : /inscription[/rôle[/equipe|tarif|etablissement]]. L'adresse e-mail est demandée avant tout le reste.
 export function SignUp({ path }) {
   const [, , slug, step] = path.split("?")[0].split("/");
-  const r = ROLES[slug], base = `/inscription/${slug}`, logged = !!store.me.user;
-  if (!r) return html`<${RoleStep} logged=${logged} />`;
+  const r = ROLES[slug], base = `/inscription/${slug}`;
+  if (!store.me.user) return html`<${EmailStep} next=${path} />`;
+  if (!r) return html`<${RoleStep} />`;
   if (r.create && step === "tarif") return html`<${PlanStep} base=${base} />`;
-  if (r.create && (step === "etablissement" || (step === "telephone" && logged))) return html`<${EstStep} base=${base} logged=${logged} r=${r} />`;
-  if (r.create && step === "telephone" && draft.estName && draft.name)
-    return html`<${Page} step=${5} of=${5 + plus()} back=${`${base}/etablissement`} title=${byEmail() ? "Votre adresse e-mail" : "Votre numéro"} sub=${`Dernière étape : « ${draft.estName} » est créé juste après le code.`}>
-      <${PhoneAndCode} name=${draft.name} onDone=${async (v) => {
-        if (v.needsSetup) await create(false);
-        else {
-          clear();
-          toast("Vous aviez déjà un compte : vous êtes connecté(e)");
-          await refreshMe();
-          go("/");
-        }
-      }} /><//>`;
+  if (r.create && step === "etablissement") return html`<${EstStep} base=${base} r=${r} />`;
   if (r.create && step !== "equipe") {
     const q = PLANS[getQuery().get("offre")] && getQuery().get("offre");
-    return html`<${Page} step=${2} of=${(logged ? 4 : 5) + plus()} back="/inscription" title="Votre équipe est-elle déjà sur Rushly ?">
+    return html`<${Page} step=${2} of=${4 + plus()} back="/inscription" title="Votre équipe est-elle déjà sur Rushly ?">
       <${Choice} icon="plus" t="Non, je crée mon établissement" s="Choisissez votre offre, puis invitez l'équipe" onClick=${() => (q && save({ plan: q }), go(`${base}/${store.me.user?.free ? "etablissement" : "tarif"}`))} />
       <${Choice} icon="users" t="Oui, je rejoins une équipe" s="Avec le lien envoyé par l'équipe" onClick=${() => go(`${base}/equipe`)} /><//>`;
   }
   return html`<${TeamStep} r=${r} back=${r.create ? base : "/inscription"} />`;
 }
 
-const create = async (logged) => {
+const create = async () => {
   await post("/setup", { name: draft.name, estName: draft.estName, address: draft.address, plan: draft.plan, period: draft.period, country: payCountry() });
   clear();
-  const n = logged ? 4 : 5;
   await refreshMe();
-  finish(n);
+  finish(4);
 };
 
 // Fin de l'inscription : installer l'application, une étape de plus dans la barre de progression quand c'est possible
@@ -215,11 +213,19 @@ export function InstallStep() {
     <button class=${`btn block big${ready ? "" : " brand"}`} style="margin-top:10px" onClick=${next}>${unpaid ? "Continuer vers le paiement" : ready ? "Plus tard" : "Continuer"}</button><//>`;
 }
 
-function RoleStep({ logged }) {
-  return html`<${Page} title="Créer un compte" sub="Quel est votre rôle dans l'établissement ?">
+function EmailStep({ next }) {
+  return html`<${Page} title="Créer un compte" sub="Commencez par votre adresse e-mail.">
+    <${PhoneAndCode} source="inscription" next=${next} onDone=${async (v) => {
+      if (!v.needsSetup) (clear(), toast("Vous aviez déjà un compte : vous êtes connecté(e)"));
+      await refreshMe();
+      if (!v.needsSetup) go("/");
+    }} footer=${html`<div class="s" style="text-align:center;margin-top:22px">Déjà un compte ? <a class="link" href="#/connexion">Se connecter</a></div>`} /><//>`;
+}
+
+function RoleStep() {
+  return html`<${Page} title="Votre rôle" sub="Quel est votre rôle dans l'établissement ?">
     ${Object.entries(ROLES).map(([slug, r]) => html`<${Choice} icon=${r.icon} t=${r.label} s=${r.sub} onClick=${() => go(`/inscription/${slug}`)} />`)}
-    ${logged ? html`<button class="btn block" style="margin-top:18px" onClick=${async () => (await post("/auth/logout").catch(() => {}), (location.hash = "#/"), location.reload())}>Changer de compte</button>`
-      : html`<div class="s" style="text-align:center;margin-top:18px">Déjà un compte ? <a class="link" href="#/connexion">Se connecter</a></div>`}<//>`;
+    <button class="btn block" style="margin-top:18px" onClick=${async () => (await post("/auth/logout").catch(() => {}), (location.hash = "#/"), location.reload())}>Changer de compte</button><//>`;
 }
 
 function TeamStep({ r, back }) {
@@ -244,25 +250,25 @@ function InvitePreview({ token, chosen }) {
 
 function PlanStep({ base }) {
   const [v, setV] = useState({ plan: draft.plan, period: draft.period, country: payCountry() });
-  return html`<${Page} step=${3} of=${(store.me.user ? 4 : 5) + plus()} back=${base} title="Votre offre" sub="Vous réglez à la fin, une fois votre établissement créé.">
+  return html`<${Page} step=${3} of=${4 + plus()} back=${base} title="Votre offre" sub="Vous réglez à la fin, une fois votre établissement créé.">
     <${PlanPicker} value=${v} onChange=${setV} />
     <button class="btn brand block big" style="margin-top:8px" onClick=${() => (save(v), go(`${base}/etablissement`))}>Continuer avec ${PLANS[v.plan].label}</button><//>`;
 }
 
-function EstStep({ base, logged, r }) {
+function EstStep({ base, r }) {
   const [f, setF] = useState({ name: draft.name || store.me.user?.name || "", estName: draft.estName, address: draft.address });
   const [busy, run] = useAction();
   const set = (k) => (v) => setF({ ...f, [k]: v });
-  return html`<${Page} step=${4} of=${(logged ? 4 : 5) + plus()} back=${store.me.user?.free ? base : `${base}/tarif`} title="Votre établissement" sub=${r.role === "manager" ? "Vous en aurez la gestion complète, et vous pourrez inviter le gérant ensuite." : "Vous inviterez votre équipe juste après."}>
+  return html`<${Page} step=${4} of=${4 + plus()} back=${store.me.user?.free ? base : `${base}/tarif`} title="Votre établissement" sub=${r.role === "manager" ? "Vous en aurez la gestion complète, et vous pourrez inviter le gérant ensuite." : "Vous inviterez votre équipe juste après."}>
     <form onSubmit=${async (e) => {
       e.preventDefault();
       save({ ...f, name: f.name.trim(), estName: f.estName.trim() });
-      logged ? await run(() => create(true)) : go(`${base}/telephone`);
+      await run(create);
     }}>
       <${Field} label="Votre prénom et nom" value=${f.name} onInput=${set("name")} autocomplete="name" />
       <${Field} label="Nom de l'établissement" value=${f.estName} onInput=${set("estName")} placeholder="Le Comptoir" autocomplete="organization" />
       <${Field} label="Adresse (facultatif)" value=${f.address} onInput=${set("address")} placeholder="Rue, ville" autocomplete="street-address" />
-      <button class="btn brand block big" style="margin-top:20px" disabled=${busy || !f.name.trim() || !f.estName.trim()}>${logged ? "Créer mon établissement" : "Continuer"}</button></form><//>`;
+      <button class="btn brand block big" style="margin-top:20px" disabled=${busy || !f.name.trim() || !f.estName.trim()}>Créer mon établissement</button></form><//>`;
 }
 
 // Lien d'invitation : /rejoindre/:token
@@ -277,7 +283,7 @@ export function Join({ token }) {
   return html`<${Page} step=${3} of=${3 + plus()} title=${`Rejoindre ${data.est_name}`} sub=${`${data.by ? `${data.by} vous invite` : "Vous êtes invité(e)"} comme ${ROLE_LABELS[data.role].toLowerCase()}${data.post ? ` · ${data.post}` : ""}`}>
     <${Field} label="Votre prénom et nom" value=${name} onInput=${(v) => (setName(v), save({ name: v }))} autocomplete="name" />
     ${user ? html`<button class="btn brand block big" style="margin-top:20px" disabled=${busy || !name.trim()} onClick=${() => run(async () => (await post("/join", { invite: token, name: name.trim() }), await done()))}>Rejoindre l'équipe</button>`
-      : html`<${PhoneAndCode} invite=${token} name=${name.trim()} onDone=${done} />`}<//>`;
+      : html`<${PhoneAndCode} source="invitation" next=${`/rejoindre/${token}`} invite=${token} name=${name.trim()} onDone=${done} />`}<//>`;
 }
 
 /* ---------------------------------------------------------------- Premiers pas, sur l'accueil */
@@ -350,4 +356,18 @@ export function PasswordCard() {
   }}><label class="lbl" style="margin-top:0">Mot de passe · ${store.me.user.has_password ? "défini" : "facultatif"}</label>
     <div style="display:flex;gap:8px"><input class="input" type="password" autocomplete="new-password" placeholder="8 caractères au moins" aria-label="Nouveau mot de passe" value=${pass} onInput=${(e) => setPass(e.target.value)} />
       <button class="btn dark" disabled=${busy || pass.length < 8}>OK</button></div></form>`;
+}
+
+/* ---------------------------------------------------------------- Adresses recueillies (ADMIN_EMAILS de config.php) */
+export function ContactsPage() {
+  const { data, error, reload } = useApi("/contacts"), [busy, run] = useAction();
+  if (error) return html`<${Header} title="E-mails recueillis" backTo="/moi" /><div class="note">${error.message}</div>`;
+  if (!data) return html`<${Loading} />`;
+  const ok = data.filter((c) => c.verified_at).length;
+  return html`<${Header} title="E-mails recueillis" backTo="/moi" sub=${`${data.length} au total · ${ok} confirmé${ok > 1 ? "s" : ""}`} />
+    <a class="btn dark block" href="/api/contacts/export.csv"><${Icon} n="download" />Télécharger pour Excel</a>
+    <div class="s" style="margin:12px 2px">Une adresse non confirmée est effacée après 12 mois. Demandez l'accord des personnes avant tout envoi publicitaire.</div>
+    <div class="card flush">${data.map((c) => html`<div class="row" key=${c.email}><div class="grow"><div class="t" style="overflow-wrap:anywhere">${c.email}</div>
+      <div class="s">${[c.name, c.est_name, c.source, new Date(c.first_at).toLocaleDateString("fr-CH"), c.verified_at ? "confirmé" : "non confirmé"].filter(Boolean).join(" · ")}</div></div>
+      <button class="btn small" disabled=${busy} aria-label=${`Effacer ${c.email}`} onClick=${async () => confirm(`Effacer ${c.email} de la liste ?`) && (await run(() => post("/contacts/delete", { email: c.email }), "Adresse effacée")) && reload()}>Effacer</button></div>`)}</div>`;
 }

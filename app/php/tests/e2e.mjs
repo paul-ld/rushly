@@ -42,6 +42,8 @@ if (process.env.E2E_URL) {
     await page.getByRole("button", { name: "Valider" }).click();
   };
   await page.goto(URL + "/inscription?x=1");
+  await page.getByText("Commencez par votre adresse e-mail").waitFor(); // l'e-mail d'abord
+  await enterCode(page, email);
   await page.getByRole("button", { name: /Gérant/ }).click();
   await page.getByRole("button", { name: /je crée mon établissement/ }).click();
   await page.getByRole("button", { name: /^Essentiel/ }).click();
@@ -49,8 +51,7 @@ if (process.env.E2E_URL) {
   await page.getByRole("button", { name: "Continuer avec Essentiel" }).click();
   await page.getByLabel("Votre prénom et nom").fill("Paul Test");
   await page.getByLabel("Nom de l'établissement").fill("Chez Paul");
-  await page.getByRole("button", { name: "Continuer" }).click();
-  await enterCode(page, email);
+  await page.getByRole("button", { name: "Créer mon établissement" }).click();
   await page.getByRole("heading", { name: "Installez l'application" }).waitFor();
   await page.getByRole("button", { name: "Continuer vers le paiement" }).click();
   await page.getByText("Réglez votre offre").waitFor();
@@ -67,7 +68,7 @@ if (process.env.E2E_URL) {
   assert.equal(hook.status(), 200);
   await page.getByText("Pour bien démarrer").waitFor();
   await page.getByText("Checklists du service").waitFor();
-  ok("compte gérant : rôle, offre, établissement, code par e-mail, paiement");
+  ok("compte gérant : e-mail et code, rôle, offre, établissement, paiement");
   // Un extra colle le lien de l'équipe ; un inconnu qui se connecte est guidé vers l'inscription
   const link = (await page.evaluate(() => fetch("/api/team/invite", { method: "POST", headers: { "X-Rush": "1", "Content-Type": "application/json" }, body: JSON.stringify({ role: "extra", post: "Salle" }) }).then((r) => r.json()))).link;
   {
