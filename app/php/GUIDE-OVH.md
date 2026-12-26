@@ -195,8 +195,9 @@ Une modification fusionnée dans `main` est testée par GitHub Actions, puis pub
 
 ## Bon à savoir
 
-- **Site de présentation** : `https://rushly.ch` est relié à la branche `main`. Après une fusion qui touche `index.html`, faites aussi
-  **Déployer Git** sur la ligne `rushly.ch`. C'est cette adresse que Google référence (`robots.txt`, `sitemap.xml` à la racine).
+- **Site de présentation** : `https://rushly.ch`. Une seule fois : **Multisite → `rushly.ch` → Modifier**, dossier racine `rushly-site`
+  (nouveau dossier, `www` reste intact), puis **Configurer Git** avec ce dépôt et la branche `main`. Pareil pour `www.rushly.ch`.
+  Ensuite, après une fusion qui touche `index.html` : **Déployer Git** sur cette ligne. C'est cette adresse que Google référence (`robots.txt`, `sitemap.xml` à la racine).
 
 ## Connexion Google (facultatif, gratuit)
 
