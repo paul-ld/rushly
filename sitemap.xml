@@ -2,6 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://app.rushly.ch/</loc></url>
   <url><loc>https://app.rushly.ch/installer</loc></url>
+  <url><loc>https://app.rushly.ch/confidentialite.html</loc></url>
   <url><loc>https://app.rushly.ch/inscription</loc></url>
   <url><loc>https://app.rushly.ch/inscription/gerant</loc></url>
   <url><loc>https://app.rushly.ch/inscription/manager</loc></url>

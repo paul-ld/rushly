@@ -19,7 +19,7 @@ function config(?string $k = null, $default = null) {
     $f = data_dir() . '/config.php';
     $c = is_file($f) ? (require $f) : [];
     foreach (['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASS', 'APP_URL', 'TWILIO_SID', 'TWILIO_TOKEN', 'TWILIO_FROM', 'MAIL_FROM', 'WHOP_API_KEY',
-      'WHOP_WEBHOOK_SECRET', 'WHOP_COMPANY_ID', 'WHOP_API', 'CONTACT_EMAIL', 'VAPID_SUBJECT', 'TIMEZONE', 'DEV', 'DOC_RETENTION_MONTHS'] as $e)
+      'WHOP_WEBHOOK_SECRET', 'WHOP_COMPANY_ID', 'WHOP_API', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_TOKEN_URL', 'CONTACT_EMAIL', 'VAPID_SUBJECT', 'TIMEZONE', 'DEV', 'DOC_RETENTION_MONTHS'] as $e)
       if (getenv("RUSHLY_$e") !== false) $c[$e] = getenv("RUSHLY_$e");
   }
   if ($k === null) return $c;
@@ -49,7 +49,7 @@ function db(): PDO {
   return $pdo;
 }
 function migrate(PDO $pdo): void {
-  $version = 6;
+  $version = 7;
   try {
     $v = (int) $pdo->query("SELECT v FROM kv WHERE k = 'schema'")->fetchColumn();
     if ($v >= $version) return;
@@ -57,7 +57,7 @@ function migrate(PDO $pdo): void {
   foreach (array_filter(array_map('trim', explode(";\n", preg_replace('/^--.*$/m', '', file_get_contents(__DIR__ . '/schema.sql'))))) as $sql)
     $pdo->exec($sql . ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin');
   // Colonnes ajoutées depuis : une base déjà en ligne n'est pas recréée, on la complète
-  foreach (['dispo_responses' => ['extended_until' => 'BIGINT'], 'users' => ['pass_hash' => 'VARCHAR(255)'],
+  foreach (['dispo_responses' => ['extended_until' => 'BIGINT'], 'users' => ['pass_hash' => 'VARCHAR(255)', 'google_sub' => 'VARCHAR(64) UNIQUE'],
     'establishments' => ['wanted_period' => "VARCHAR(8) DEFAULT 'month'", 'country' => "VARCHAR(2) DEFAULT 'CH'", 'whop_membership' => 'VARCHAR(64)', 'whop_url' => 'VARCHAR(500)']] as $table => $cols)
     foreach ($cols as $col => $type)
       if (!$pdo->query("SHOW COLUMNS FROM `$table` LIKE '$col'")->fetch())
@@ -66,6 +66,8 @@ function migrate(PDO $pdo): void {
   // users.phone et sms_codes.phone contiennent aussi des adresses e-mail
   $pdo->exec('ALTER TABLE users MODIFY phone VARCHAR(128) NOT NULL');
   $pdo->exec('ALTER TABLE sms_codes MODIFY phone VARCHAR(128) NOT NULL');
+  // Comptes créés avant la liste des contacts
+  $pdo->exec("INSERT IGNORE INTO contacts (email, source, first_at, last_at, verified_at) SELECT phone, 'inscription', created_at, created_at, created_at FROM users WHERE phone LIKE '%@%'");
   $pdo->prepare("REPLACE INTO kv (k, v) VALUES ('schema', ?)")->execute([$version]);
 }
 function q(string $sql, array $p): PDOStatement {

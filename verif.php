@@ -38,6 +38,7 @@ try {
   $add('Connexion à la base MySQL', false, 'vérifiez DB_HOST, DB_NAME, DB_USER et DB_PASS dans config.php');
 }
 $add('Codes de connexion', true, config('TWILIO_SID') ? 'par SMS (Twilio)' : 'par e-mail, envoyés depuis ' . mailFrom());
+$add('Connexion Google', true, config('GOOGLE_CLIENT_ID') && config('GOOGLE_CLIENT_SECRET') ? 'configurée' : 'non configurée (facultatif)');
 $plans = count(array_filter((array) config('WHOP_PLANS', [])));
 $add('Paiement (Whop)', true, config('WHOP_API_KEY') ? "configuré, $plans tarifs sur 8, webhook " . (config('WHOP_WEBHOOK_SECRET') ? 'configuré' : 'manquant') : 'non configuré');
 $allOk = !array_filter($rows, fn($r) => !$r[1]);
