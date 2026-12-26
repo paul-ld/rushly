@@ -23,6 +23,7 @@ const ok = (m) => console.log("✓", m);
 if (process.env.E2E_URL) {
   const URL = process.env.E2E_URL, DATA = process.env.E2E_DATA;
   const ctx = await browser.newContext({ extraHTTPHeaders: { "X-Forwarded-Proto": "https" }, locale: "fr-FR", timezoneId: "Europe/Zurich" });
+  await ctx.addInitScript(() => { window.buzzes = []; navigator.vibrate = (p) => window.buzzes.push(JSON.stringify(p)); });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -48,6 +49,9 @@ if (process.env.E2E_URL) {
   await page.getByRole("button", { name: /je crée mon établissement/ }).click();
   await page.getByRole("button", { name: /^Essentiel/ }).click();
   assert.equal(await page.title(), "Choisir une offre · Rushly");
+  await page.getByText("Annuel · 1 mois offert").click();
+  await page.getByText("539 CHF").waitFor(); assert.ok(await page.getByText("759 CHF").isVisible(), "annuel : 11 mois payés");
+  await page.getByText("Mensuel", { exact: true }).click();
   await page.getByRole("button", { name: "Continuer avec Essentiel" }).click();
   await page.getByLabel("Votre prénom et nom").fill("Paul Test");
   await page.getByLabel("Nom de l'établissement").fill("Chez Paul");
@@ -70,6 +74,8 @@ if (process.env.E2E_URL) {
   }
   await page.getByRole("button", { name: "Créer mon établissement" }).click();
   await page.getByRole("heading", { name: "Installez l'application" }).waitFor();
+  const buzzes = await page.evaluate(() => window.buzzes);
+  assert.ok(buzzes.includes("12") && buzzes.includes("30") && buzzes.includes("[30,60,30,60,70]"), "vibrations : toucher, code validé, établissement créé");
   await page.getByRole("button", { name: "Continuer vers le paiement" }).click();
   await page.getByText("Réglez votre offre").waitFor();
   assert.equal(await page.title(), "Abonnement · Chez Paul · Rushly");
@@ -201,10 +207,29 @@ const res = await page.evaluate(async () => {
   const todo = d.items.filter((i) => !i.done_at);
   const a = await fetch(`/api/tasks/${todo[0].id}/toggle`, { method: "POST", headers: h, body: "{}" });
   const b = await fetch(`/api/tasks/${todo[1].id}/toggle`, { method: "POST", headers: h, body: "{}" });
-  return [a.status, await a.json(), b.status, await b.json()];
+  return [a.status, await a.json(), b.status, await b.json(), todo[0].title, c.id];
 });
 assert.equal(res[2], 429); assert.match(res[3].error, /Pas si vite/); assert.ok(res[3].wait > 0);
 ok(`anti-rush : 2e point coché trop vite refusé (« ${res[3].error} »)`);
+{
+  // Même refus à l'écran, puis un point coché et décoché : une vibration différente à chaque fois
+  const list = res[5];
+  await page.goto("about:blank"); await page.goto(`http://127.0.0.1:${PORT}/#/checklist/${list}`);
+  await page.locator('.check[aria-pressed="true"]').first().waitFor();
+  await page.evaluate(() => { window.buzzes = []; navigator.vibrate = (p) => window.buzzes.push(JSON.stringify(p)); });
+  const got = (v) => page.waitForFunction((v) => window.buzzes.includes(v), v, { timeout: 8000 });
+  await page.locator('.check[aria-pressed="false"]').first().click(); await got("[60,50,60]");
+  // Le temps minimum est passé : la tâche se coche
+  execFileSync("mysql", ["-h127.0.0.1", "-urushly", "-prushly", DB, "-e", "UPDATE tasks SET done_at = done_at - 3600000; UPDATE checklist_opens SET at = at - 3600000"]);
+  await page.reload();
+  await page.locator('.check[aria-pressed="false"]').first().waitFor();
+  await page.evaluate(() => { window.buzzes = []; navigator.vibrate = (p) => window.buzzes.push(JSON.stringify(p)); });
+  await page.getByRole("button", { name: res[4], exact: true }).click(); await got("30");
+  assert.equal(await page.evaluate(() => window.buzzes.length), 1, "une seule vibration par tâche");
+  await page.waitForTimeout(400);
+  await page.getByRole("button", { name: res[4], exact: true }).click(); await got("12");
+  ok("vibrations : tâche cochée, décochée, refusée");
+}
 
 // Extra : écran des employés pendant la mission, fermeture 1 h après la fin, puis « Rallonger »
 {

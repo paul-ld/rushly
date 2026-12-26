@@ -1,4 +1,5 @@
 // Rushly : connexion, création de compte (e-mail → rôle → équipe ou établissement) et premiers pas.
+import { buzz } from "./haptics.js";
 import { InstallCard, isInstalled, canInstall, useInstall, guides } from "./install.js";
 import {
   html, useState, useEffect, useRef, useApi, useAction, post, toast, go, Icon, Loading, store, Sheet, Segmented, getQuery, refreshMe,
@@ -87,7 +88,7 @@ function PhoneAndCode({ invite, name, onDone, footer, password, source = "connex
   };
   const verify = async (e) => {
     e.preventDefault();
-    await run(async () => onDone(await post("/auth/verify", { ...id(sent), code, source, invite, name: name || undefined })));
+    await run(async () => { const r = await post("/auth/verify", { ...id(sent), code, source, invite, name: name || undefined }); buzz("ok"); await onDone(r); });
   };
   const [pass, setPass] = useState(null); // null : connexion par code
   if (pass !== null)
@@ -162,10 +163,10 @@ export const payCountry = () => (["Europe/Zurich", "Europe/Vaduz", "Europe/Busin
 // Choix de la période et de l'offre : inscription et page Abonnement
 export function PlanPicker({ value, onChange }) {
   const { plan, period, country } = value, set = (k) => (v) => onChange({ ...value, [k]: v });
-  return html`<${Segmented} value=${period} onChange=${set("period")} options=${[{ v: "month", l: "Mensuel" }, { v: "year", l: "Annuel · 2 mois offerts" }]} />
+  return html`<${Segmented} value=${period} onChange=${set("period")} options=${[{ v: "month", l: "Mensuel" }, { v: "year", l: "Annuel · 1 mois offert" }]} />
     ${Object.entries(PLANS).map(([id, p]) => html`<button class="card plan ${plan === id ? "on" : ""}" aria-pressed=${plan === id} onClick=${() => set("plan")(id)}>
       ${id === "pro" && html`<span class="plan-tag">Le plus complet</span>`}
-      <div class="plan-h"><h3>${p.label}</h3><b>${p.price[country] * (period === "year" ? 10 : 1)} ${country === "CH" ? "CHF" : "€"}</b></div>
+      <div class="plan-h"><h3>${p.label}</h3><b>${p.price[country] * (period === "year" ? 11 : 1)} ${country === "CH" ? "CHF" : "€"}</b></div>
       <div class="plan-h s"><span>${p.sub}</span><span>${country === "CH" ? "hors TVA" : "HT"} / ${period === "year" ? "an" : "mois"}</span></div>
       <ul>${p.points.map((x) => html`<li>${x}</li>`)}</ul></button>`)}
     <div class="s" style="margin:4px 2px 14px">Prix par établissement. Plusieurs sites ? −20 % à partir du 2e établissement.</div>`;
@@ -221,7 +222,7 @@ const create = async (terms) => {
 
 // Fin de l'inscription : installer l'application, une étape de plus dans la barre de progression quand c'est possible
 const plus = () => (canInstall() ? 1 : 0);
-const finish = (n) => go(canInstall() ? `/bienvenue?n=${n + 1}` : "/");
+const finish = (n) => (buzz("success"), go(canInstall() ? `/bienvenue?n=${n + 1}` : "/"));
 export function InstallStep() {
   const { ready, ask } = useInstall(), n = Math.min(6, Number(getQuery().get("n")) || 4), next = () => go("/"), unpaid = !store.me.est.plan && store.me.member.role === "owner";
   return html`<${Page} step=${n} of=${n} title="Installez l'application" sub="Rushly s'ouvre alors en une touche, en plein écran, et peut vous envoyer des notifications.">
@@ -342,7 +343,7 @@ export function Billing({ header }) {
     let n = 0;
     const t = setInterval(async () => {
       await refreshMe().catch(() => {});
-      if (store.me.est.sub_status === "active") (clearInterval(t), toast("Abonnement activé, merci !"), go("/"));
+      if (store.me.est.sub_status === "active") (clearInterval(t), buzz("success"), toast("Abonnement activé, merci !"), go("/"));
       else if (++n >= 20) (clearInterval(t), setWait(false));
     }, 3000);
     return () => clearInterval(t);
