@@ -4,7 +4,6 @@ import { html, useState, useEffect, Icon, Header, store, refreshMe } from "./app
 const ua = navigator.userAgent;
 export const isInstalled = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const isIos = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-const isDemo = () => !!document.getElementById("demo-bar");
 
 // Le navigateur propose l'installation une seule fois : public/index.html garde l'événement dans window.rushlyInstall
 export function useInstall() {
@@ -29,15 +28,15 @@ export function useInstall() {
 /** Accueil, connexion et profil : bouton d'installation, masqué une fois l'application installée */
 export function InstallCard() {
   const { ready, ask } = useInstall();
-  if (isInstalled() || isDemo() || store.me?.tablet) return null;
+  if (isInstalled() || store.me?.tablet) return null;
   const inner = html`<img src="/icon-192.png" width="44" height="44" alt="" style="border-radius:11px" /><div class="grow"><div class="t">Installer l'application</div>
     <div class="s">Rushly sur l'écran d'accueil, en plein écran</div></div><${Icon} n="chev" />`;
   return ready ? html`<button class="card install-card" onClick=${ask}>${inner}</button>` : html`<a class="card install-card" href="#/installer">${inner}</a>`;
 }
 
 const Steps = ({ list }) => html`<ol class="install-steps">${list.map((s) => html`<li>${s}</li>`)}</ol>`;
-/** Étape d'installation proposée à la fin de l'inscription, sauf si c'est déjà fait ou dans la démo */
-export const canInstall = () => !isInstalled() && !isDemo();
+/** Étape d'installation proposée à la fin de l'inscription, sauf si c'est déjà fait */
+export const canInstall = () => !isInstalled();
 /** Marche à suivre par appareil, celui de la personne en premier */
 export function guides() {
   const android = /Android/.test(ua);

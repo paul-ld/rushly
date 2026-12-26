@@ -292,7 +292,7 @@ export function StartCard({ staff }) {
     isManager(me) && staff != null && { t: "Inviter votre équipe", s: "Un lien ou un QR code par rôle", ok: staff > (me.member.role === "manager" ? 1 : 0), on: () => go("/equipe?inviter=1") },
     { t: "Choisir votre code PIN", s: "Pour pointer sur la tablette", ok: me.member.has_pin, on: () => setPin("") },
     push && { t: "Activer les notifications", s: me.member.role === "extra" ? "Pour ne rater aucune demande de mission" : "Incidents urgents, congés, passation", ok: Notification.permission === "granted", on: async () => (await run(enableNotifications, "Notifications activées"), redraw(Math.random())) },
-    !document.getElementById("demo-bar") && { t: "Installer l'application", s: "Sur l'écran d'accueil, en plein écran", ok: isInstalled(), on: () => go("/installer") },
+    { t: "Installer l'application", s: "Sur l'écran d'accueil, en plein écran", ok: isInstalled(), on: () => go("/installer") },
   ].filter(Boolean);
   if (hidden || me.tablet || items.every((i) => i.ok)) return null;
   return html`<div class="card"><div style="display:flex;align-items:center"><h3 class="grow">Pour bien démarrer</h3>

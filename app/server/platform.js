@@ -1,4 +1,4 @@
-// Primitives système pour Node. La démo remplace ce fichier par demo/platform.js.
+// Primitives système pour Node.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";

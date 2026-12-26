@@ -2,7 +2,6 @@
 
 Même API que `server/` (Node + SQLite) : mêmes URL, mêmes réponses JSON, mêmes droits et règles.
 L'application (`client/`, `public/`) est servie telle quelle : elle n'a pas été modifiée.
-La démo GitHub Pages (`demo/`) continue d'utiliser le serveur JavaScript.
 
 **Mise en ligne : [GUIDE-OVH.md](GUIDE-OVH.md).**
 

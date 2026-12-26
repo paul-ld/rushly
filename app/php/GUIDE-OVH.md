@@ -190,12 +190,12 @@ Restaurer les fichiers : décompressez `fichiers-….tar.gz` dans `rushly-data/f
 
 ## Mettre à jour Rushly
 
-Rien à faire sur OVH : une modification fusionnée dans `main` est testée par GitHub Actions, publiée dans `ovh-deploy`,
-puis récupérée par OVH grâce au webhook (étape 3). Si l'un des tests échoue, rien n'est mis en ligne.
+Une modification fusionnée dans `main` est testée par GitHub Actions, puis publiée dans `ovh-deploy`. Pour la mettre en ligne :
+**Multisite → `app.rushly.ch` → ⋯ → Déployer Git** (automatique si le webhook de l'étape 3 est en place). Si l'un des tests échoue, rien n'est mis en ligne.
 
 ## Bon à savoir
 
-- **Démo et site de présentation** : ils restent sur GitHub Pages (`index.html`, `demo/`), inchangés.
+- **Site de présentation** : il reste sur GitHub Pages (`index.html`).
 - **Ce qui est moins précis que sur un serveur Node** : sans visite pendant la nuit, le rappel « Pensez à pointer
   votre départ » (30 min après le service), l'alerte au manager (60 min) et l'envoi d'une demande d'extras à tout
   le vivier après le délai des favoris peuvent partir jusqu'à **1 heure** plus tard. En journée, dès que quelqu'un
